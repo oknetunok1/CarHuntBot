@@ -1,0 +1,23 @@
+[project]
+name = "car-hunt-bot"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiogram>=3,<4",
+    "aio-pika>=9,<10",
+    "pillow>=12,<13",
+    "pydantic>=2,<3",
+    "python-dotenv>=1,<2",
+    "rapidfuzz>=3,<4",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.15,<1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["integration: requires a real RabbitMQ broker"]
+
+[tool.ruff]
+target-version = "py312"

@@ -1,0 +1,14 @@
+.env
+.env.*
+.idea/
+.venv/
+.uv-cache/
+.uv-python/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.py[cod]
+/state/
+/logs/
+*.db
+*.db-*
