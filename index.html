@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0d13">
+  <meta name="description" content="Car Hunt — собирай автомобили, получай очки и соревнуйся с друзьями.">
+  <title>Car Hunt</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">CH</div>
+        <div>
+          <div class="brand-name">CAR HUNT</div>
+          <div class="brand-subtitle">ТВОЯ АВТОКОЛЛЕКЦИЯ</div>
+        </div>
+      </div>
+      <div class="live-pill"><span></span> LIVE</div>
+    </header>
+
+    <main id="main-content">
+      <section class="screen active" id="screen-home" data-screen="home">
+        <div class="welcome-row">
+          <div>
+            <p class="eyebrow">ТВОЙ ГАРАЖ</p>
+            <h1>Привет, <span id="home-name">охотник</span></h1>
+            <p class="muted">Каждый автомобиль — новая история.</p>
+          </div>
+          <div class="avatar-orb" aria-hidden="true">⌁</div>
+        </div>
+
+        <div class="hero-card">
+          <div class="hero-glow"></div>
+          <div class="hero-copy">
+            <p class="eyebrow">ТВОЙ РЕЗУЛЬТАТ</p>
+            <div class="hero-points"><span id="home-points">—</span><small>PTS</small></div>
+            <p class="hero-caption">Очки за найденные автомобили</p>
+          </div>
+          <div class="hero-car" aria-hidden="true">🏎️</div>
+          <div class="hero-bottom"><span>МЕСТО В РЕЙТИНГЕ</span><strong id="home-rank">—</strong></div>
+        </div>
+
+        <div class="stat-grid">
+          <article class="stat-card"><span class="stat-icon">🚘</span><strong id="home-captures">—</strong><span>Находок</span></article>
+          <article class="stat-card"><span class="stat-icon">🏷️</span><strong id="home-models">—</strong><span>Разных моделей</span></article>
+        </div>
+
+        <div class="section-heading"><div><p class="eyebrow">ПОСЛЕДНИЕ НАХОДКИ</p><h2>Недавно в гараже</h2></div><button class="text-button" data-go="collection">Все →</button></div>
+        <div id="home-recent" class="capture-strip"><div class="loading-line">Загружаем гараж…</div></div>
+        <button class="primary-button full-button" id="add-photo-home"><span>＋</span> Добавить автомобиль</button>
+        <p class="micro-note">Фотографируй автомобили только из безопасных общедоступных мест.</p>
+      </section>
+
+      <section class="screen" id="screen-collection" data-screen="collection">
+        <div class="page-heading"><p class="eyebrow">ТВОИ НАХОДКИ</p><h1>Коллекция</h1><p class="muted" id="collection-count">Собирай свою историю на дорогах.</p></div>
+        <div id="collection-grid" class="collection-grid"><div class="loading-line">Загружаем коллекцию…</div></div>
+        <button class="secondary-button full-button hidden" id="collection-more">Показать ещё</button>
+        <button class="primary-button full-button" id="add-photo-collection">＋ Добавить автомобиль</button>
+      </section>
+
+      <section class="screen" id="screen-leaderboard" data-screen="leaderboard">
+        <div class="page-heading"><p class="eyebrow">СОРЕВНОВАНИЕ</p><h1>Рейтинг</h1><p class="muted">Кто собрал больше очков?</p></div>
+        <div class="leaderboard-banner"><span>🏆</span><div><strong>Охота за первым местом</strong><p>Каждая новая модель приближает к вершине.</p></div></div>
+        <div id="leaderboard-list" class="leaderboard-list"><div class="loading-line">Загружаем рейтинг…</div></div>
+        <div id="my-rank-card" class="my-rank-card hidden"></div>
+      </section>
+
+      <section class="screen" id="screen-profile" data-screen="profile">
+        <div class="page-heading"><p class="eyebrow">ИГРОК CAR HUNT</p><h1>Профиль</h1><p class="muted">Твой личный путь коллекционера.</p></div>
+        <div class="profile-card">
+          <div class="profile-avatar">CH</div>
+          <div><strong id="profile-name">—</strong><span id="profile-username" class="muted">Участник Car Hunt</span></div>
+          <div class="profile-rank"><small>МЕСТО</small><strong id="profile-rank">—</strong></div>
+        </div>
+        <div class="stat-grid profile-stats">
+          <article class="stat-card"><span class="stat-icon">⭐</span><strong id="profile-points">—</strong><span>Всего очков</span></article>
+          <article class="stat-card"><span class="stat-icon">🚘</span><strong id="profile-captures">—</strong><span>Находок</span></article>
+          <article class="stat-card"><span class="stat-icon">🏷️</span><strong id="profile-models">—</strong><span>Разных моделей</span></article>
+        </div>
+        <div class="section-heading"><div><p class="eyebrow">ЛИЧНЫЕ РЕКОРДЫ</p><h2>Лучшие находки</h2></div></div>
+        <div id="profile-highlights" class="highlights"><div class="loading-line">Собираем статистику…</div></div>
+      </section>
+
+      <section class="error-panel hidden" id="error-panel" role="alert">
+        <div class="error-symbol">!</div><h2>Не удалось загрузить игру</h2>
+        <p id="error-message">Открой Car Hunt через Telegram и попробуй ещё раз.</p>
+        <button class="secondary-button" id="retry-button">Повторить</button>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <button class="nav-item active" data-go="home"><span>⌂</span><small>Главная</small></button>
+      <button class="nav-item" data-go="collection"><span>▦</span><small>Коллекция</small></button>
+      <button class="nav-item" data-go="leaderboard"><span>♛</span><small>Рейтинг</small></button>
+      <button class="nav-item" data-go="profile"><span>◉</span><small>Профиль</small></button>
+    </nav>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
