@@ -16,7 +16,7 @@ async def publish_task(task: RecognitionTaskV1) -> None:
         body=task.model_dump_json().encode("utf-8"),
         content_type=JSON_CONTENT_TYPE,
         delivery_mode=DeliveryMode.PERSISTENT,
-        message_id=task.task_id,
+        message_id=str(task.task_id),
     )
     try:
         async with asyncio.timeout(10):

@@ -37,7 +37,7 @@ def test_task_waits_for_consumer_and_is_removed_after_ack(monkeypatch):
 
         async def record_ack(message, multiple=False):
             await send_ack(message, multiple=multiple)
-            if message.message_id == task.task_id:
+            if message.message_id == str(task.task_id):
                 acknowledged.set()
 
         async def handle_task(delivered_task):

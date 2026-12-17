@@ -1,21 +1,31 @@
-"""Shared data exchanged by the bot, worker, repository and game logic."""
+"""Shared DTOs agreed for the Car Hunt v2.0 queue contract."""
 
-from dataclasses import dataclass
-from typing import Annotated, Literal, Self
+from __future__ import annotations
+
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    field_validator,
+    model_validator,
+)
 
 
 class RecognitionTaskV1(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     schema_version: Literal[1]
-    task_id: str
-    user_id: Annotated[int, Field(gt=0)]
-    chat_id: int
-    photo_file_id: Annotated[str, Field(min_length=1)]
-    photo_unique_id: Annotated[str, Field(min_length=1)]
+    task_id: UUID
+    user_id: StrictInt = Field(gt=0)
+    chat_id: StrictInt
+    photo_file_id: StrictStr = Field(min_length=1)
+    photo_unique_id: StrictStr = Field(min_length=1)
 
     @field_validator("schema_version", mode="before")
     @classmethod
@@ -24,128 +34,158 @@ class RecognitionTaskV1(BaseModel):
             raise ValueError("schema_version must be an integer")
         return value
 
-    @field_validator("task_id")
-    @classmethod
-    def require_uuid(cls, value: str) -> str:
-        UUID(value)
-        return value
-
-    @field_validator("chat_id")
-    @classmethod
-    def require_nonzero_chat(cls, value: int) -> int:
-        if value == 0:
-            raise ValueError("chat_id must be nonzero")
-        return value
-
-
-class Recognition(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
-
-    is_car: bool
-    brand: str | None
-    model: str | None
-    generation: str | None
-    color: str | None
-
-    @field_validator("brand", "model", "generation", "color")
-    @classmethod
-    def clean_attribute(cls, value: str | None) -> str | None:
-        return (value.strip() or None) if value is not None else None
-
     @model_validator(mode="after")
-    def require_empty_attributes_for_non_car(self) -> Self:
-        if not self.is_car and any(
-            value is not None for value in (self.brand, self.model, self.generation, self.color)
-        ):
-            raise ValueError("a non-car result requires null attributes")
+    def validate_chat_id(self) -> "RecognitionTaskV1":
+        if self.chat_id == 0:
+            raise ValueError("chat_id must be non-zero")
         return self
 
 
-@dataclass(frozen=True)
-class User:
-    id: int
-    telegram_id: int
-    username: str | None
-    display_name: str
-    created_at: str
+class Recognition(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    is_car: StrictBool
+    brand: StrictStr | None
+    model: StrictStr | None
+    generation: StrictStr | None
+    color: StrictStr | None
+
+    @model_validator(mode="after")
+    def validate_non_car(self) -> "Recognition":
+        if not self.is_car and any((self.brand, self.model, self.generation, self.color)):
+            raise ValueError("When is_car is false, all vehicle fields must be null")
+        return self
+
+class Car(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: StrictInt = Field(gt=0)
+    brand: StrictStr = Field(min_length=1)
+    model: StrictStr = Field(min_length=1)
+    generation: StrictStr | None
+    brand_key: StrictStr = Field(min_length=1)
+    model_key: StrictStr = Field(min_length=1)
+    generation_key: StrictStr  # пустая строка = поколение неизвестно
+    price_usd: StrictInt = Field(gt=0)
 
 
-@dataclass(frozen=True)
-class Car:
-    id: int
-    brand: str
-    model: str
-    generation: str | None
-    brand_key: str
-    model_key: str
-    generation_key: str
-    price_usd: int
+class MatchResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
-
-@dataclass(frozen=True)
-class MatchResult:
     code: Literal["matched", "not_in_catalog", "ambiguous"]
-    car: Car | None
+    car: Car | None = None
+
+    @model_validator(mode="after")
+    def validate_car_only_when_matched(self) -> MatchResult:
+        if (self.code == "matched") != (self.car is not None):
+            raise ValueError("car must be set if and only if code is matched")
+        return self
 
 
-@dataclass(frozen=True)
-class Reward:
-    rarity: str
-    points: int
+class Reward(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rarity: Literal["common", "uncommon", "rare", "epic", "legendary"]
+    points: StrictInt = Field(gt=0)
 
 
-@dataclass(frozen=True)
-class TaskState:
+TaskStatus = Literal["pending", "processing", "completed", "failed"]
+NotificationState = Literal["pending", "sent", "abandoned"]
+
+COMPLETED_OUTCOME_CODES = (
+    "found",
+    "duplicate_photo",
+    "not_car",
+    "unrecognized",
+    "not_in_catalog",
+    "ambiguous",
+)
+FAILED_OUTCOME_CODES = (
+    "photo_invalid",
+    "photo_unavailable",
+    "recognition_unavailable",
+    "invalid_llm_response",
+    "internal_error",
+)
+
+
+class User(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: StrictInt = Field(gt=0)
+    telegram_id: StrictInt
+    username: StrictStr | None
+    display_name: StrictStr = Field(min_length=1)
+    created_at: StrictStr
+
+
+class TaskState(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
     task: RecognitionTaskV1
-    status: Literal["pending", "processing", "completed", "failed"]
-    attempts: int
-    published_at: str | None
-    outcome_code: str | None
-    notification_state: Literal["pending", "sent", "abandoned"]
-    notification_attempts: int
+    status: TaskStatus
+    attempts: StrictInt = Field(ge=0)
+    published_at: StrictStr | None
+    outcome_code: StrictStr | None
+    notification_state: NotificationState
+    notification_attempts: StrictInt = Field(ge=0)
 
 
-@dataclass(frozen=True)
-class CaptureView:
-    id: int
-    car_id: int
-    brand: str
-    model: str
-    generation: str | None
-    price_usd: int
-    rarity: str
-    points: int
-    photo_file_id: str
-    created_at: str
+class CaptureView(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: StrictInt = Field(gt=0)
+    car_id: StrictInt = Field(gt=0)
+    brand: StrictStr = Field(min_length=1)
+    model: StrictStr = Field(min_length=1)
+    generation: StrictStr | None
+    price_usd: StrictInt = Field(gt=0)
+    rarity: Literal["common", "uncommon", "rare", "epic", "legendary"]
+    points: StrictInt = Field(gt=0)
+    photo_file_id: StrictStr = Field(min_length=1)
+    created_at: StrictStr
 
 
-@dataclass(frozen=True)
-class Outcome:
-    task_id: str
-    code: str
-    capture: CaptureView | None
-    total_points: int | None
+class Outcome(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    task_id: StrictStr = Field(min_length=1)
+    code: StrictStr
+    capture: CaptureView | None = None
+    total_points: StrictInt | None = None
+
+    @model_validator(mode="after")
+    def validate_found_fields(self) -> Outcome:
+        is_found = self.code == "found"
+        if is_found != (self.capture is not None and self.total_points is not None):
+            raise ValueError("capture and total_points must be set if and only if code is found")
+        if not is_found and (self.capture is not None or self.total_points is not None):
+            raise ValueError("capture and total_points must be null unless code is found")
+        return self
 
 
-@dataclass(frozen=True)
-class CollectionPage:
+class CollectionPage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
     items: list[CaptureView]
-    total: int
-    offset: int
-    limit: int
+    total: StrictInt = Field(ge=0)
+    offset: StrictInt = Field(ge=0)
+    limit: StrictInt = Field(ge=1)
 
 
-@dataclass(frozen=True)
-class Profile:
+class Profile(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
     user: User
-    total_points: int
-    capture_count: int
-    distinct_models: int
+    total_points: StrictInt = Field(ge=0)
+    capture_count: StrictInt = Field(ge=0)
+    distinct_models: StrictInt = Field(ge=0)
 
 
-@dataclass(frozen=True)
-class LeaderboardRow:
-    user_id: int
-    display_name: str
-    username: str | None
-    total_points: int
+class LeaderboardRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    user_id: StrictInt = Field(gt=0)
+    display_name: StrictStr
+    username: StrictStr | None
+    total_points: StrictInt = Field(ge=0)

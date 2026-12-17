@@ -7,6 +7,10 @@ from shared.schemas import RecognitionTaskV1
 logger = logging.getLogger(__name__)
 
 
+class RejectTask(Exception):
+    """The delivery cannot be processed or retried."""
+
+
 async def consume_tasks(handle_task: Callable[[RecognitionTaskV1], Awaitable[None]]) -> None:
     """Call the handler for each valid task and ACK when it returns successfully."""
     async with await connect_broker() as connection:
@@ -20,7 +24,7 @@ async def consume_tasks(handle_task: Callable[[RecognitionTaskV1], Awaitable[Non
                     task = RecognitionTaskV1.model_validate_json(message.body)
                     if (
                         message.content_type != JSON_CONTENT_TYPE
-                        or message.message_id != task.task_id
+                        or message.message_id != str(task.task_id)
                     ):
                         raise ValueError("Task metadata does not match the payload")
                 except ValueError:
@@ -28,5 +32,9 @@ async def consume_tasks(handle_task: Callable[[RecognitionTaskV1], Awaitable[Non
                     await message.reject(requeue=False)
                     continue
 
-                async with message.process(requeue=True):
-                    await handle_task(task)
+                async with message.process(requeue=True, ignore_processed=True):
+                    try:
+                        await handle_task(task)
+                    except RejectTask:
+                        logger.warning("task_id=%s delivery=rejected reason=task_mismatch", task.task_id)
+                        await message.reject(requeue=False)
