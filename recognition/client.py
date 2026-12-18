@@ -39,7 +39,7 @@ from shared.schemas import Recognition
 logger = logging.getLogger("car_hunt.recognition")
 
 LLM_REQUEST_TIMEOUT_SECONDS = 30.0
-MAX_OUTPUT_TOKENS = 300
+MAX_OUTPUT_TOKENS = 2000
 
 # --- HTTP-слой -------------------------------------------------------------
 
