@@ -21,7 +21,7 @@ def _load_active_repository(settings: Settings):
             "APP_MODE=demo: in-memory data only; photo processing is disabled"
         )
         return DemoRepository()
-    return load_repository()
+    return load_repository(settings.db_path)
 
 
 async def main() -> None:

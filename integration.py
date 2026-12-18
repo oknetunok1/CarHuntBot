@@ -17,14 +17,15 @@ class IntegrationError(RuntimeError):
     """Raised when a teammate-owned integration module is unavailable."""
 
 
-def load_repository() -> Any:
+def load_repository(db_path: str) -> Any:
     try:
-        return importlib.import_module("database.repository")
+        module = importlib.import_module("database.repository")
     except ImportError as exc:
         raise IntegrationError(
             "Не найден database/repository.py участника №2. "
             "Добавьте модуль в общий проект и повторите запуск."
         ) from exc
+    return module.SqliteRepository(db_path)
 
 
 async def repo_call(repository: Any, method_name: str, *args: Any, **kwargs: Any) -> Any:

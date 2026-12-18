@@ -40,3 +40,45 @@ Worker импортирует `from bot.messages import format_outcome`. Для 
 `APP_MODE=demo` — временная in-memory подмена исключительно для проверки части №1 до готовности БД/очереди. Она не хранит прогресс и не обрабатывает фотографии.
 
 `APP_MODE=production` — использует реальные `database.repository` и `messaging.producer`. Именно этот режим должен проходить командный сквозной приёмочный тест.
+
+## Общий запуск
+
+Бот, API и worker создают `SqliteRepository` с одним `DB_PATH`. В Compose
+они используют один том. `RecognitionTaskV1.task_id` имеет тип UUID в Python.
+В JSON, AMQP `message_id` и параметрах SQLite используется строка.
+
+После копирования `.env.example` в `.env` укажи уникальный пароль RabbitMQ.
+Для локальной проверки API и брокера:
+
+```sh
+docker compose up --build -d --wait
+```
+
+Для игры через Telegram добавь тестовый токен, имя бота и HTTPS-адрес
+Mini App в `.env`, затем запусти:
+
+```sh
+docker compose --profile telegram up --build -d --wait
+```
+
+`db-init` импортирует `CATALOG_CSV`. По умолчанию это синтетическая
+фикстура. Для проверки с живым распознаванием установи `LLM_MODE=live`
+и заполни `LLM_PROVIDER`, `LLM_MODEL` и `LLM_API_KEY`.
+
+Публичный HTTPS-туннель должен вести только к FastAPI. Для временного
+Cloudflare Quick Tunnel можно использовать `cloudflared tunnel --url http://127.0.0.1:8000`
+в окружении, где доступен порт API. Если Quick Tunnel недоступен, временный
+вариант через localhost.run — `ssh -R 80:127.0.0.1:8000 nokey@localhost.run`.
+Укажи выданный URL в `MINI_APP_URL` и перезапусти bot после смены адреса.
+
+При работающем брокере передай его AMQP-адрес в `TEST_RABBITMQ_URL`
+и запусти `uv run --locked pytest`. Для мониторинга и проверенной копии БД:
+
+```sh
+sh scripts/monitor.sh
+docker compose exec -T api python -m scripts.backup_database /app/state/game.db /app/state/backup.db
+```
+
+`backup.db` остаётся в томе. Для отдельной копии на хосте выполни
+`docker compose cp api:/app/state/backup.db ./state/backup.db`, предварительно
+создав каталог `state`.

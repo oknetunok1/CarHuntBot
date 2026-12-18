@@ -23,6 +23,8 @@ def test_recognition_task_v1_accepts_contract_payload() -> None:
     "changes",
     [
         {"schema_version": 2},
+        {"schema_version": True},
+        {"schema_version": 1.0},
         {"user_id": 0},
         {"chat_id": 0},
         {"photo_file_id": ""},

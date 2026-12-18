@@ -1,91 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-import sys
-import types
 from dataclasses import dataclass
 
-
-def install_aiogram_test_doubles() -> None:
-    """Load BotService without network-installed aiogram in this offline test image."""
-    if "aiogram" in sys.modules:
-        return
-
-    class Filter:
-        def __getattr__(self, _name):
-            return self
-
-        def __call__(self, *_args, **_kwargs):
-            return self
-
-        def startswith(self, *_args, **_kwargs):
-            return self
-
-        def __or__(self, _other):
-            return self
-
-        def __and__(self, _other):
-            return self
-
-        def __invert__(self):
-            return self
-
-    class Router:
-        def __init__(self, **_kwargs):
-            self.handlers = []
-
-        def message(self, *_args, **_kwargs):
-            return lambda handler: self._add(handler)
-
-        def callback_query(self, *_args, **_kwargs):
-            return lambda handler: self._add(handler)
-
-        def _add(self, handler):
-            self.handlers.append(handler)
-            return handler
-
-    class DummyType:
-        def __init__(self, *args, **kwargs):
-            self.args = args
-            self.kwargs = kwargs
-
-    class TelegramAPIError(Exception):
-        pass
-
-    aiogram = types.ModuleType("aiogram")
-    aiogram.F = Filter()
-    aiogram.Router = Router
-    exceptions = types.ModuleType("aiogram.exceptions")
-    exceptions.TelegramAPIError = TelegramAPIError
-    exceptions.TelegramBadRequest = TelegramAPIError
-    filters = types.ModuleType("aiogram.filters")
-    filters.Command = DummyType
-    filters.CommandStart = DummyType
-    telegram_types = types.ModuleType("aiogram.types")
-    for name in (
-        "InlineKeyboardButton",
-        "InlineKeyboardMarkup",
-        "KeyboardButton",
-        "ReplyKeyboardMarkup",
-        "WebAppInfo",
-        "CallbackQuery",
-        "Message",
-    ):
-        setattr(telegram_types, name, DummyType)
-    sys.modules.update(
-        {
-            "aiogram": aiogram,
-            "aiogram.exceptions": exceptions,
-            "aiogram.filters": filters,
-            "aiogram.types": telegram_types,
-        }
-    )
-
-
-install_aiogram_test_doubles()
-
-from bot.handlers import BotService  # noqa: E402
-from config import Settings  # noqa: E402
+from bot.handlers import BotService
+from config import Settings
 
 
 @dataclass
@@ -219,7 +138,7 @@ def test_start_handler_greets_player_in_demo_mode() -> None:
             answer=AsyncMock(),
         )
 
-        await service.router.handlers[0](message)
+        await service.router.message.handlers[0].callback(message)
 
         sent_text = message.answer.await_args.args[0]
         assert "Добро пожаловать в Car Hunt" in sent_text
@@ -249,7 +168,10 @@ def test_demo_photo_handler_does_not_claim_that_image_was_queued() -> None:
             answer=AsyncMock(),
         )
 
-        await service.router.handlers[6](message)
+        await next(
+            handler.callback for handler in service.router.message.handlers
+            if handler.callback.__name__ == "photo_handler"
+        )(message)
 
         replies = [call.args[0] for call in message.answer.await_args_list]
         assert any("внешним сервисом" in reply for reply in replies)

@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+.idea
+.venv
+.uv-cache
+.uv-python
+.pytest_cache
+.ruff_cache
+**/__pycache__
+state
+logs
+*.db
+*.db-*
+Car_Hunt_TZ_v2.txt

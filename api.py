@@ -201,7 +201,7 @@ def create_app(
                     "APP_MODE=demo: API uses in-memory data; no real game progress is stored"
                 )
             else:
-                app.state.repository = load_repository()
+                app.state.repository = load_repository(settings.db_path)
         return app.state.repository
 
     async def authenticated_user(
@@ -215,6 +215,8 @@ def create_app(
                 raw_init_data = credential.strip()
         if not raw_init_data:
             raise HTTPException(status_code=401, detail="Telegram authorization required")
+        if not settings.telegram_bot_token:
+            raise HTTPException(status_code=503, detail="Telegram authorization unavailable")
         try:
             identity = validate_init_data(
                 raw_init_data,

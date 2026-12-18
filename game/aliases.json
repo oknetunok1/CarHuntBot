@@ -1,0 +1,45 @@
+{
+  "_comment": "Стартовый список алиасов. Значения и ключи пишутся как угодно, при загрузке нормализуются. После изменения брендовых алиасов каталог нужно переимпортировать (ключи cars считаются при импорте).",
+  "brands": {
+    "vw": "Volkswagen",
+    "mercedes": "Mercedes-Benz",
+    "chevy": "Chevrolet",
+    "landrover": "Land Rover",
+    "alfa": "Alfa Romeo"
+  },
+  "models": [
+    {
+      "brand": "Porsche",
+      "alias": "992 Turbo S",
+      "model": "911 Turbo S",
+      "generation": "992"
+    },
+    {
+      "brand": "Porsche",
+      "alias": "992 Turbo",
+      "model": "911 Turbo",
+      "generation": "992"
+    },
+    {
+      "brand": "Porsche",
+      "alias": "991 Turbo S",
+      "model": "911 Turbo S",
+      "generation": "991"
+    },
+    {
+      "brand": "Volkswagen",
+      "alias": "Golf GTI",
+      "model": "Golf GTI"
+    },
+    {
+      "brand": "Chevrolet",
+      "alias": "Vette",
+      "model": "Corvette"
+    },
+    {
+      "brand": "Mercedes-Benz",
+      "alias": "C63 AMG",
+      "model": "C 63 AMG"
+    }
+  ]
+}
