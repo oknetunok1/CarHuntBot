@@ -84,18 +84,42 @@ class FakeRepository:
         self.users[2] = User(2, 202, "p202", "Player 202")
         self.captures[1] = [
             Capture(
-                11, 1, "Porsche", "911 Turbo S", "992", 230000, "epic", 150,
-                "file-own", "2026-12-15T10:00:00.000Z",
+                11,
+                1,
+                "Porsche",
+                "911 Turbo S",
+                "992",
+                230000,
+                "epic",
+                150,
+                "file-own",
+                "2026-12-15T10:00:00.000Z",
             ),
             Capture(
-                12, 2, "Bugatti", "Veyron", None, 1900000, "legendary", 300,
-                "file-own-2", "2026-12-15T11:00:00.000Z",
+                12,
+                2,
+                "Bugatti",
+                "Veyron",
+                None,
+                1900000,
+                "legendary",
+                300,
+                "file-own-2",
+                "2026-12-15T11:00:00.000Z",
             ),
         ]
         self.captures[2] = [
             Capture(
-                21, 3, "Ferrari", "F8 Tributo", None, 280000, "epic", 150,
-                "file-other", "2026-12-15T12:00:00.000Z",
+                21,
+                3,
+                "Ferrari",
+                "F8 Tributo",
+                None,
+                280000,
+                "epic",
+                150,
+                "file-other",
+                "2026-12-15T12:00:00.000Z",
             )
         ]
 
@@ -133,12 +157,14 @@ class FakeRepository:
         rows = []
         for user_id, captures in self.captures.items():
             user = next((u for u in self.users.values() if u.id == user_id), None)
-            rows.append({
-                "user_id": user_id,
-                "display_name": user.display_name if user else f"Player {user_id}",
-                "username": user.username if user else None,
-                "total_points": sum(c.points for c in captures),
-            })
+            rows.append(
+                {
+                    "user_id": user_id,
+                    "display_name": user.display_name if user else f"Player {user_id}",
+                    "username": user.username if user else None,
+                    "total_points": sum(c.points for c in captures),
+                }
+            )
         rows.sort(key=lambda row: (-row["total_points"], row["user_id"]))
         return rows[:limit]
 
@@ -149,20 +175,21 @@ class FakeRepository:
             rows.append((user.id, sum(c.points for c in captures)))
         rows.sort(key=lambda row: (-row[1], row[0]))
         return next(
-            (place for place, (candidate_id, _points) in enumerate(rows, start=1)
-             if candidate_id == user_id),
+            (
+                place
+                for place, (candidate_id, _points) in enumerate(rows, start=1)
+                if candidate_id == user_id
+            ),
             None,
         )
 
 
 @pytest.fixture
-
 def fake_repository() -> FakeRepository:
     return FakeRepository()
 
 
 @pytest.fixture
-
 def settings() -> Settings:
     return Settings(
         telegram_bot_token=BOT_TOKEN,

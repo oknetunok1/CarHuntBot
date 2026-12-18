@@ -35,7 +35,7 @@ class RecognitionTaskV1(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def validate_chat_id(self) -> "RecognitionTaskV1":
+    def validate_chat_id(self) -> RecognitionTaskV1:
         if self.chat_id == 0:
             raise ValueError("chat_id must be non-zero")
         return self
@@ -51,10 +51,11 @@ class Recognition(BaseModel):
     color: StrictStr | None
 
     @model_validator(mode="after")
-    def validate_non_car(self) -> "Recognition":
+    def validate_non_car(self) -> Recognition:
         if not self.is_car and any((self.brand, self.model, self.generation, self.color)):
             raise ValueError("When is_car is false, all vehicle fields must be null")
         return self
+
 
 class Car(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)

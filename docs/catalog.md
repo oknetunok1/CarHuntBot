@@ -19,7 +19,7 @@ python -m scripts.prepare_dataset --input raw.csv --output data/cars.csv \
 исключается с причиной в отчёте); USD округляются до целых, половина вверх;
 для одного ключа с разными ценами берётся медиана (половина вверх), расхождение
 идёт в отчёт. Ключи (`brand_key`, `model_key`, `generation_key`) считает
-`game.matching.make_keys`: его же вызывает импортёр №3.
+`game.matching.make_keys`: его же вызывает импортёр каталога.
 
 ## Алиасы
 

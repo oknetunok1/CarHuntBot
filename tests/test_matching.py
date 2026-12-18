@@ -22,9 +22,7 @@ def car(id_, brand, model, generation=None, price=100_000):
 
 
 def rec(brand, model, generation=None, color=None):
-    return Recognition(
-        is_car=True, brand=brand, model=model, generation=generation, color=color
-    )
+    return Recognition(is_car=True, brand=brand, model=model, generation=generation, color=color)
 
 
 def find(recognition, candidates, **kw):
@@ -201,13 +199,8 @@ def test_false_trim_match_is_blocked():
     [("M3 CS", "M3"), ("Mustang GT", "Mustang GT500"), ("Corolla 1", "Corolla 2")],
 )
 def test_trim_and_numeric_differences_block_fuzzy(llm_model, catalog_model):
-    brand = (
-        "Ford" if "Mustang" in llm_model else "BMW" if "M3" in llm_model else "Toyota"
-    )
-    assert (
-        find(rec(brand, llm_model), [car(50, brand, catalog_model)]).code
-        == "not_in_catalog"
-    )
+    brand = "Ford" if "Mustang" in llm_model else "BMW" if "M3" in llm_model else "Toyota"
+    assert find(rec(brand, llm_model), [car(50, brand, catalog_model)]).code == "not_in_catalog"
 
 
 # --- границы входа и бренд -------------------------------------------------
@@ -236,9 +229,7 @@ def test_find_rejects_recognition_without_brand_and_model(bad):
 
 
 def test_no_alias_table_is_supported():
-    result = find(
-        rec("VW", "Golf"), [car(60, "Volkswagen", "Golf")], aliases=EMPTY_ALIASES
-    )
+    result = find(rec("VW", "Golf"), [car(60, "Volkswagen", "Golf")], aliases=EMPTY_ALIASES)
     assert result.code == "not_in_catalog"  # без алиасов vw != volkswagen
 
 
@@ -253,9 +244,7 @@ def test_decide_found_has_reward_from_catalog_price():
 
 def test_decide_non_found_has_no_reward():
     cases = {
-        "not_car": Recognition(
-            is_car=False, brand=None, model=None, generation=None, color=None
-        ),
+        "not_car": Recognition(is_car=False, brand=None, model=None, generation=None, color=None),
         "unrecognized": rec(None, None),
         "not_in_catalog": rec("Porsche", "Panamera"),
         "ambiguous": rec("Porsche", "911 Turbo S"),

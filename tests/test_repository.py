@@ -39,9 +39,7 @@ def add_car(repo, brand, model, generation, price) -> int:
 
 
 def new_task(repo, user, unique="U1", chat=None):
-    return repo.create_task(
-        user.id, chat or user.telegram_id, next(_msg), f"F-{unique}", unique
-    )
+    return repo.create_task(user.id, chat or user.telegram_id, next(_msg), f"F-{unique}", unique)
 
 
 @pytest.fixture
@@ -67,8 +65,6 @@ def capture(repo, user, car_id, price, unique, photo_hash):
 
 
 # --- соединение и схема ------------------------------------------------------
-
-
 
 
 def test_get_capture_is_scoped_to_owner(repo, user, porsche):
@@ -206,9 +202,7 @@ def test_get_task_unknown_is_none(repo):
 def test_unpublished_listing_and_mark_published(repo, user):
     a, b, c = (new_task(repo, user, f"U{i}") for i in range(3))
     ids = [str(t.task.task_id) for t in (a, b, c)]
-    assert [
-        str(t.task.task_id) for t in repo.list_unpublished_tasks()
-    ] == ids  # старые первыми
+    assert [str(t.task.task_id) for t in repo.list_unpublished_tasks()] == ids  # старые первыми
     assert len(repo.list_unpublished_tasks(limit=2)) == 2
     repo.mark_published(ids[0])
     repo.begin_attempt(ids[1], 3)  # processing не берём
@@ -426,13 +420,14 @@ def test_get_outcome_none_until_finished(repo, user):
 
 def test_notification_attempts_and_states(repo, user):
     task_id = str(new_task(repo, user).task.task_id)
-    assert (
-        repo.begin_notification(task_id, 3).notification_attempts == 0
-    )  # итога ещё нет
+    assert repo.begin_notification(task_id, 3).notification_attempts == 0  # итога ещё нет
     repo.finish_task(task_id, "not_car")
-    assert [
-        repo.begin_notification(task_id, 3).notification_attempts for _ in range(4)
-    ] == [1, 2, 3, 3]
+    assert [repo.begin_notification(task_id, 3).notification_attempts for _ in range(4)] == [
+        1,
+        2,
+        3,
+        3,
+    ]
     repo.set_notification_state(task_id, "sent")
     repo.set_notification_state(task_id, "sent")  # идемпотентно
     state = repo.begin_notification(task_id, 3)
@@ -517,12 +512,8 @@ def test_leaderboard_all_users_sorted_with_id_tiebreak(repo, porsche, veyron):
     assert len(board) == 10  # по умолчанию топ-10
     assert [r.user_id for r in board[:3]] == [users[5].id, users[3].id, users[7].id]
     assert [r.total_points for r in board[:4]] == [300, 150, 150, 0]
-    assert [r.user_id for r in board[3:]] == sorted(
-        r.user_id for r in board[3:]
-    )  # нули по id
-    assert (
-        len(repo.get_leaderboard(limit=100)) == 12
-    )  # зарегистрированные без очков тоже есть
+    assert [r.user_id for r in board[3:]] == sorted(r.user_id for r in board[3:])  # нули по id
+    assert len(repo.get_leaderboard(limit=100)) == 12  # зарегистрированные без очков тоже есть
     with pytest.raises(ValueError):
         repo.get_leaderboard(limit=0)
 
@@ -556,9 +547,7 @@ def run_threads(targets):
         except Exception as exc:  # noqa: BLE001
             errors.append(exc)
 
-    threads = [
-        threading.Thread(target=runner, args=(i, fn)) for i, fn in enumerate(targets)
-    ]
+    threads = [threading.Thread(target=runner, args=(i, fn)) for i, fn in enumerate(targets)]
     for t in threads:
         t.start()
     for t in threads:
@@ -579,9 +568,7 @@ def test_concurrent_redelivery_of_same_task_pays_once(repo, user, porsche):
 def test_concurrent_tasks_with_same_photo_give_one_capture(repo, user, porsche):
     tasks = [str(new_task(repo, user, "SAME").task.task_id) for _ in range(5)]
     reward = calculate_reward(230_000)
-    results = run_threads(
-        [lambda t=t: repo.save_capture(t, porsche, H1, reward) for t in tasks]
-    )
+    results = run_threads([lambda t=t: repo.save_capture(t, porsche, H1, reward) for t in tasks])
     assert sorted(r.code for r in results) == ["duplicate_photo"] * 4 + ["found"]
     assert repo.get_profile(user.id).total_points == 150
 

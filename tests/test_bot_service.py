@@ -33,7 +33,9 @@ class TaskState:
 class PublisherRepository:
     def __init__(self):
         self.state = TaskState(
-            TaskDTO(1, "8c2f71d4-8e32-4eab-86d4-c2151fee72b1", 7, 77, "telegram-file", "telegram-unique")
+            TaskDTO(
+                1, "8c2f71d4-8e32-4eab-86d4-c2151fee72b1", 7, 77, "telegram-file", "telegram-unique"
+            )
         )
         self.mark_count = 0
 
@@ -134,9 +136,7 @@ def test_start_handler_greets_player_in_demo_mode() -> None:
     from dev_support import DemoRepository
 
     async def run() -> None:
-        settings = Settings(
-            "123:test", "", "CarHuntGameBot", 3600, ":memory:", "CRITICAL", "demo"
-        )
+        settings = Settings("123:test", "", "CarHuntGameBot", 3600, ":memory:", "CRITICAL", "demo")
         service = BotService(DemoRepository(), settings)
         message = SimpleNamespace(
             chat=SimpleNamespace(type="private"),
@@ -161,9 +161,7 @@ def test_demo_photo_handler_does_not_claim_that_image_was_queued() -> None:
     from dev_support import DemoRepository
 
     async def run() -> None:
-        settings = Settings(
-            "123:test", "", "CarHuntGameBot", 3600, ":memory:", "CRITICAL", "demo"
-        )
+        settings = Settings("123:test", "", "CarHuntGameBot", 3600, ":memory:", "CRITICAL", "demo")
         service = BotService(DemoRepository(), settings)
         message = SimpleNamespace(
             chat=SimpleNamespace(type="private", id=9001),
@@ -175,7 +173,8 @@ def test_demo_photo_handler_does_not_claim_that_image_was_queued() -> None:
         )
 
         await next(
-            handler.callback for handler in service.router.message.handlers
+            handler.callback
+            for handler in service.router.message.handlers
             if handler.callback.__name__ == "photo_handler"
         )(message)
 

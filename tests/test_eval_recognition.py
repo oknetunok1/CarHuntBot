@@ -31,9 +31,7 @@ def test_stub_run_reports_exact_rate_and_failures(tmp_path):
     assert code == 0
     text = report.read_text(encoding="utf-8")
     assert "объём выборки: 3 (с автомобилем: 2)" in text
-    assert (
-        "доля точных распознаваний (среди кадров с авто): 50%" in text
-    )  # Porsche верно
+    assert "доля точных распознаваний (среди кадров с авто): 50%" in text  # Porsche верно
     assert "false_positive: 1" in text and "wrong_model: 1" in text
 
 
@@ -48,9 +46,7 @@ def test_llm_errors_are_counted_with_safe_code(tmp_path):
     )
     assert verdicts["llm_error"] == 3 and "llm_timeout" in failures[0]
     assert with_car == 2  # кадр без авто в «с автомобилем» не входит
-    text = render_report(
-        verdicts, failures, with_car, provider="x", model="y", seconds=1
-    )
+    text = render_report(verdicts, failures, with_car, provider="x", model="y", seconds=1)
     assert "доля точных распознаваний (среди кадров с авто): 0%" in text
 
 

@@ -3,10 +3,10 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from conftest import make_init_data
 from fastapi.testclient import TestClient
 
 from api import _fetch_telegram_photo, create_app
-from conftest import make_init_data
 
 
 def auth_header(telegram_id: int) -> dict[str, str]:
@@ -26,7 +26,8 @@ def test_telegram_photo_fetch_streams_jpeg_without_redirects(monkeypatch) -> Non
             return {"ok": True, "result": {"file_path": "photos/file_1.jpg"}}
 
     class StreamResponse:
-        headers = {"content-type": "application/octet-stream"}
+        def __init__(self):
+            self.headers = {"content-type": "application/octet-stream"}
 
         async def __aenter__(self):
             return self
@@ -232,8 +233,10 @@ def test_leaderboard_includes_current_player_outside_top_ten(fake_repository, se
     assert payload["me"]["place"] == 12
 
 
-def test_leaderboard_rank_is_exact_even_when_player_is_beyond_100(fake_repository, settings) -> None:
-    from conftest import User, Capture
+def test_leaderboard_rank_is_exact_even_when_player_is_beyond_100(
+    fake_repository, settings
+) -> None:
+    from conftest import Capture, User
 
     for user_id in range(3, 115):
         fake_repository.users[user_id] = User(

@@ -7,10 +7,11 @@ import hmac
 import json
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
 from urllib.parse import parse_qsl, quote
 
 import httpx
@@ -144,9 +145,7 @@ def _leaderboard_payload(rows: list[Any]) -> list[dict[str, Any]]:
         {
             "place": index,
             "user_id": get_field(row, "user_id"),
-            "display_name": get_field(row, "display_name")
-            or get_field(row, "username")
-            or "Игрок",
+            "display_name": get_field(row, "display_name") or get_field(row, "username") or "Игрок",
             "username": get_field(row, "username"),
             "total_points": int(get_field(row, "total_points", 0) or 0),
         }
@@ -261,14 +260,16 @@ def create_app(
             )
             internal_user_id = get_field(user, "id")
             if isinstance(internal_user_id, bool) or not isinstance(internal_user_id, int):
-                raise ValueError("repository returned invalid internal user id")
-        except Exception as exc:
+                raise TypeError("repository returned invalid internal user id")
+        except Exception as exc:  # noqa: BLE001 - Keep backend details out of auth responses.
             logger.error("Mini App user registration failed: %s", type(exc).__name__)
             raise HTTPException(
                 status_code=503,
                 detail="Game data is temporarily unavailable",
             ) from None
         return AuthContext(identity=identity, user_id=internal_user_id)
+
+    require_auth = Depends(authenticated_user)
 
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
@@ -283,7 +284,7 @@ def create_app(
         return {"bot_username": settings.bot_username or None}
 
     @app.get("/api/profile")
-    async def profile(context: AuthContext = Depends(authenticated_user)) -> dict[str, Any]:
+    async def profile(context: AuthContext = require_auth) -> dict[str, Any]:
         repo = get_repo()
         try:
             profile_data = await repo_call(repo, "get_profile", context.user_id)
@@ -296,7 +297,7 @@ def create_app(
             )
             rank = await repo_call(repo, "get_user_rank", context.user_id)
             captures = await _load_all_captures(repo, context.user_id)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Translate repository failures to a safe 503.
             logger.error("Mini App profile query failed: %s", type(exc).__name__)
             raise HTTPException(
                 status_code=503,
@@ -338,13 +339,13 @@ def create_app(
     async def collection(
         limit: int = Query(default=12, ge=1, le=MAX_PAGE_SIZE),
         offset: int = Query(default=0, ge=0),
-        context: AuthContext = Depends(authenticated_user),
+        context: AuthContext = require_auth,
     ) -> dict[str, Any]:
         try:
             page = await repo_call(
                 get_repo(), "get_collection", context.user_id, limit=limit, offset=offset
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Translate repository failures to a safe 503.
             logger.error("Mini App collection query failed: %s", type(exc).__name__)
             raise HTTPException(
                 status_code=503,
@@ -359,14 +360,14 @@ def create_app(
 
     @app.get("/api/leaderboard")
     async def leaderboard(
-        context: AuthContext = Depends(authenticated_user),
+        context: AuthContext = require_auth,
     ) -> dict[str, Any]:
         repo = get_repo()
         try:
             top_rows = await repo_call(repo, "get_leaderboard", limit=10)
             profile_data = await repo_call(repo, "get_profile", context.user_id)
             rank = await repo_call(repo, "get_user_rank", context.user_id)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Translate repository failures to a safe 503.
             logger.error("Mini App leaderboard query failed: %s", type(exc).__name__)
             raise HTTPException(
                 status_code=503,
@@ -385,13 +386,13 @@ def create_app(
     @app.get("/api/captures/{capture_id}/photo")
     async def capture_photo(
         capture_id: int,
-        context: AuthContext = Depends(authenticated_user),
+        context: AuthContext = require_auth,
     ) -> Response:
         if capture_id <= 0:
             raise HTTPException(status_code=404, detail="Photo not found")
         try:
             capture = await _get_owned_capture(get_repo(), context.user_id, capture_id)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Translate repository failures to a safe 503.
             logger.error("Mini App capture lookup failed: %s", type(exc).__name__)
             raise HTTPException(
                 status_code=503,
@@ -404,7 +405,7 @@ def create_app(
             image_bytes, media_type = await app.state.photo_fetcher(
                 str(photo_file_id), settings.telegram_bot_token
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Telegram errors can contain the bot token.
             logger.info("Owned capture image unavailable: %s", type(exc).__name__)
             raise HTTPException(status_code=404, detail="Photo not found") from None
         return Response(

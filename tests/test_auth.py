@@ -4,9 +4,9 @@ import time
 from urllib.parse import parse_qsl, urlencode
 
 import pytest
+from conftest import BOT_TOKEN, make_init_data
 
 from api import InitDataError, validate_init_data
-from conftest import BOT_TOKEN, make_init_data
 
 
 def test_valid_telegram_init_data_is_accepted() -> None:

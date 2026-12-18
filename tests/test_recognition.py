@@ -133,16 +133,12 @@ def openai_text(text):
 
 def anthropic_client(*items):
     transport = FakeTransport(*items)
-    return LLMRecognitionClient(
-        "anthropic", "m-1", SECRET_KEY, transport=transport
-    ), transport
+    return LLMRecognitionClient("anthropic", "m-1", SECRET_KEY, transport=transport), transport
 
 
 def openai_client(*items):
     transport = FakeTransport(*items)
-    return LLMRecognitionClient(
-        "openai", "m-1", SECRET_KEY, transport=transport
-    ), transport
+    return LLMRecognitionClient("openai", "m-1", SECRET_KEY, transport=transport), transport
 
 
 def run(coro):
@@ -164,9 +160,7 @@ def test_anthropic_request_shape_and_valid_result():
 
 
 def test_anthropic_text_json_fallback():
-    client, _ = anthropic_client(
-        ok({"content": [{"type": "text", "text": json.dumps(NOT_CAR)}]})
-    )
+    client, _ = anthropic_client(ok({"content": [{"type": "text", "text": json.dumps(NOT_CAR)}]}))
     assert run(client.recognize_car(JPEG)).is_car is False
 
 
@@ -260,9 +254,7 @@ def test_temporary_http_errors(status, headers, code, retry_after):
      (404, "llm_request_rejected"), (302, "llm_request_rejected")],
 )  # fmt: skip
 def test_config_errors_are_not_retryable(status, code):
-    client, _ = anthropic_client(
-        HttpResponse(status, {}, b'{"error": "secret detail"}')
-    )
+    client, _ = anthropic_client(HttpResponse(status, {}, b'{"error": "secret detail"}'))
     with pytest.raises(RecognitionConfigError) as info:
         run(client.recognize_car(JPEG))
     err = info.value
@@ -287,9 +279,7 @@ def test_hard_timeout_even_if_transport_hangs():
         async def post_json(self, *a, **k):
             await asyncio.sleep(10)
 
-    client = LLMRecognitionClient(
-        "anthropic", "m", "k", transport=Hanging(), timeout=0.05
-    )
+    client = LLMRecognitionClient("anthropic", "m", "k", transport=Hanging(), timeout=0.05)
     with pytest.raises(TemporaryRecognitionError) as info:
         run(client.recognize_car(JPEG))
     assert info.value.safe_code == "llm_timeout"
@@ -395,9 +385,7 @@ def test_aiohttp_transport_against_local_server():
                     f"http://127.0.0.1:{port}/slow", headers={}, payload={}, timeout=0.1
                 )
             with pytest.raises(TransportError):
-                await transport.post_json(
-                    "http://127.0.0.1:1/x", headers={}, payload={}, timeout=2
-                )
+                await transport.post_json("http://127.0.0.1:1/x", headers={}, payload={}, timeout=2)
         finally:
             await transport.aclose()
             await runner.cleanup()

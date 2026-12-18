@@ -36,9 +36,7 @@ MAX_LEADERBOARD_LIMIT = 100
 MAX_UNPUBLISHED_LIMIT = 100
 _HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 _NOTIFICATION_STATES = ("pending", "sent", "abandoned")
-_FINISH_CODES = (
-    tuple(c for c in COMPLETED_OUTCOME_CODES if c != "found") + FAILED_OUTCOME_CODES
-)
+_FINISH_CODES = tuple(c for c in COMPLETED_OUTCOME_CODES if c != "found") + FAILED_OUTCOME_CODES
 
 _CAPTURE_SELECT = """
     SELECT c.id, c.car_id, cars.brand, cars.model, cars.generation, c.price_usd,
@@ -82,14 +80,10 @@ class SqliteRepository:
 
     # --- пользователи ------------------------------------------------------
 
-    def register_user(
-        self, telegram_id: int, username: str | None, display_name: str
-    ) -> User:
+    def register_user(self, telegram_id: int, username: str | None, display_name: str) -> User:
         _check_int("telegram_id", telegram_id)
         name = _check_text("display_name", display_name).strip()
-        uname = (
-            username.strip() if isinstance(username, str) and username.strip() else None
-        )
+        uname = username.strip() if isinstance(username, str) and username.strip() else None
         with write_transaction(self._db) as conn:
             conn.execute(
                 """INSERT INTO users (telegram_id, username, display_name, created_at)
@@ -180,10 +174,7 @@ class SqliteRepository:
         _check_int("max_attempts", max_attempts, minimum=1)
         with write_transaction(self._db) as conn:
             row = _task_row(conn, task_id)
-            if (
-                row["status"] in ("pending", "processing")
-                and row["attempts"] < max_attempts
-            ):
+            if row["status"] in ("pending", "processing") and row["attempts"] < max_attempts:
                 conn.execute(
                     """UPDATE tasks SET status = 'processing', attempts = attempts + 1,
                            updated_at = ? WHERE task_id = ?""",
@@ -201,9 +192,7 @@ class SqliteRepository:
             ).fetchall()
         return [_car(r) for r in rows]
 
-    def save_capture(
-        self, task_id: str, car_id: int, photo_hash: str, reward: Reward
-    ) -> Outcome:
+    def save_capture(self, task_id: str, car_id: int, photo_hash: str, reward: Reward) -> Outcome:
         _check_int("car_id", car_id, minimum=1)
         if not isinstance(photo_hash, str) or not _HASH_RE.match(photo_hash):
             raise ValueError("photo_hash must be 64 lowercase hex characters")
@@ -247,9 +236,7 @@ class SqliteRepository:
         )  # fmt: skip
         return self._finish(conn, task, "found")
 
-    def _resolve_conflict(
-        self, conn: sqlite3.Connection, task_id: str, photo_hash: str
-    ) -> Outcome:
+    def _resolve_conflict(self, conn: sqlite3.Connection, task_id: str, photo_hash: str) -> Outcome:
         task = _task_row(conn, task_id)
         if task["outcome_code"] is not None:
             return _outcome(conn, task)
@@ -324,9 +311,7 @@ class SqliteRepository:
 
     # --- коллекция, профиль, рейтинг ---------------------------------------
 
-    def get_collection(
-        self, user_id: int, limit: int = 1, offset: int = 0
-    ) -> CollectionPage:
+    def get_collection(self, user_id: int, limit: int = 1, offset: int = 0) -> CollectionPage:
         _check_int("user_id", user_id, minimum=1)
         _check_int("limit", limit, minimum=1)
         _check_int("offset", offset, minimum=0)
@@ -361,9 +346,7 @@ class SqliteRepository:
     def get_profile(self, user_id: int) -> Profile:
         _check_int("user_id", user_id, minimum=1)
         with read_connection(self._db) as conn:
-            user = conn.execute(
-                "SELECT * FROM users WHERE id = ?", (user_id,)
-            ).fetchone()
+            user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
             if user is None:
                 raise UserNotFoundError(f"user {user_id} not found")
             stats = conn.execute(
@@ -516,9 +499,7 @@ def _outcome(conn: sqlite3.Connection, task: sqlite3.Row) -> Outcome:
     code = task["outcome_code"]
     if code != "found":
         return Outcome(task_id=task["task_id"], code=code)
-    row = conn.execute(
-        _CAPTURE_SELECT + " WHERE c.task_id = ?", (task["task_id"],)
-    ).fetchone()
+    row = conn.execute(_CAPTURE_SELECT + " WHERE c.task_id = ?", (task["task_id"],)).fetchone()
     return Outcome(
         task_id=task["task_id"],
         code=code,

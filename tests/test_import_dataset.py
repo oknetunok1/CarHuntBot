@@ -42,17 +42,13 @@ def test_fixture_imports_and_is_reproducible(tmp_path):
 
 def test_reimport_updates_price_and_display_keeps_ids_and_old_captures(tmp_path):
     db = tmp_path / "x.db"
-    csv = write(
-        tmp_path / "c.csv", "Porsche,911 Turbo S,992,230000\nFord,Mustang GT,,45000\n"
-    )
+    csv = write(tmp_path / "c.csv", "Porsche,911 Turbo S,992,230000\nFord,Mustang GT,,45000\n")
     import_catalog(db, csv)
     repo = SqliteRepository(db)
     user = repo.register_user(1, None, "Alice")
     car = repo.get_catalog_candidates("porsche")[0]
     task = repo.create_task(user.id, 1, 1, "f", "u")
-    repo.save_capture(
-        str(task.task.task_id), car.id, "a" * 64, calculate_reward(car.price_usd)
-    )
+    repo.save_capture(str(task.task.task_id), car.id, "a" * 64, calculate_reward(car.price_usd))
 
     csv = write(
         tmp_path / "c.csv",
@@ -77,9 +73,7 @@ def test_reimport_updates_price_and_display_keeps_ids_and_old_captures(tmp_path)
 
 def test_cars_missing_from_new_csv_are_kept(tmp_path):
     db = tmp_path / "x.db"
-    import_catalog(
-        db, write(tmp_path / "a.csv", "Ford,Mustang GT,,45000\nHonda,Civic,,25000\n")
-    )
+    import_catalog(db, write(tmp_path / "a.csv", "Ford,Mustang GT,,45000\nHonda,Civic,,25000\n"))
     import_catalog(db, write(tmp_path / "b.csv", "Honda,Civic,,26000\n"))
     assert count(db) == 2
 
@@ -107,9 +101,7 @@ def test_cars_missing_from_new_csv_are_kept(tmp_path):
 )
 def test_bad_csv_is_rejected_atomically(tmp_path, body, fragment):
     db = tmp_path / "x.db"
-    csv = write(
-        tmp_path / "bad.csv", "Honda,Civic,,25000\n" + body
-    )  # первая строка валидна
+    csv = write(tmp_path / "bad.csv", "Honda,Civic,,25000\n" + body)  # первая строка валидна
     with pytest.raises(CatalogImportError) as info:
         import_catalog(db, csv)
     assert fragment in str(info.value)
@@ -117,9 +109,7 @@ def test_bad_csv_is_rejected_atomically(tmp_path, body, fragment):
 
 
 def test_bad_header_is_rejected(tmp_path):
-    csv = write(
-        tmp_path / "bad.csv", "Ford,GT,,100\n", header="make,model,generation,price\n"
-    )
+    csv = write(tmp_path / "bad.csv", "Ford,GT,,100\n", header="make,model,generation,price\n")
     with pytest.raises(CatalogImportError) as info:
         read_catalog(csv)
     assert "header" in str(info.value)
@@ -127,9 +117,7 @@ def test_bad_header_is_rejected(tmp_path):
 
 def test_bom_blank_lines_and_whitespace_are_tolerated(tmp_path):
     csv = tmp_path / "c.csv"
-    csv.write_bytes(
-        ("\ufeff" + HEADER + "\n  Ford ,  Mustang   GT , ,45000\n\n").encode("utf-8")
-    )
+    csv.write_bytes(("\ufeff" + HEADER + "\n  Ford ,  Mustang   GT , ,45000\n\n").encode("utf-8"))
     rows = read_catalog(csv)
     assert [(r["brand"], r["model"], r["generation"]) for r in rows] == [
         ("Ford", "Mustang GT", None)

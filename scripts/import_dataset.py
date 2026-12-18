@@ -56,9 +56,7 @@ def read_catalog(csv_path: Path | str) -> list[dict]:
         reader = csv.reader(handle)
         header = next(reader, None)
         if header != EXPECTED_HEADER:
-            raise CatalogImportError(
-                [f"header must be {','.join(EXPECTED_HEADER)}, got {header}"]
-            )
+            raise CatalogImportError([f"header must be {','.join(EXPECTED_HEADER)}, got {header}"])
         for line_no, raw in enumerate(reader, start=2):
             if not raw or all(not cell.strip() for cell in raw):
                 continue
@@ -77,9 +75,7 @@ def read_catalog(csv_path: Path | str) -> list[dict]:
                 errors.append(f"line {line_no}: empty brand or model key")
                 continue
             if keys in seen:
-                errors.append(
-                    f"line {line_no}: duplicate key {keys} (first at line {seen[keys]})"
-                )
+                errors.append(f"line {line_no}: duplicate key {keys} (first at line {seen[keys]})")
                 continue
             seen[keys] = line_no
             rows.append(
@@ -141,9 +137,7 @@ def import_catalog(db_path: Path | str, csv_path: Path | str) -> ImportResult:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Import the Car Hunt catalog into SQLite"
-    )
+    parser = argparse.ArgumentParser(description="Import the Car Hunt catalog into SQLite")
     parser.add_argument("--csv", required=True, type=Path)
     parser.add_argument("--db", type=Path, default=os.environ.get("DB_PATH"))
     args = parser.parse_args(argv)

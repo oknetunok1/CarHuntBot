@@ -18,9 +18,7 @@ from game.matching import AliasTable, build_query, find_matching_car
 from game.scoring import calculate_reward
 from shared.schemas import Car, Recognition, Reward
 
-DecisionCode = Literal[
-    "found", "not_car", "unrecognized", "not_in_catalog", "ambiguous"
-]
+DecisionCode = Literal["found", "not_car", "unrecognized", "not_in_catalog", "ambiguous"]
 
 
 @dataclass(frozen=True)
@@ -30,9 +28,7 @@ class GameDecision:
     reward: Reward | None = None  # только при found
 
 
-def catalog_lookup_key(
-    recognition: Recognition, aliases: AliasTable | None = None
-) -> str | None:
+def catalog_lookup_key(recognition: Recognition, aliases: AliasTable | None = None) -> str | None:
     """brand_key для repository.get_catalog_candidates; None, если искать нечего."""
     query = build_query(recognition, aliases)
     return query.brand_key if query is not None else None

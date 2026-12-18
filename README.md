@@ -1,77 +1,122 @@
-# Car Hunt — общий проект
+# Car Hunt
 
-Telegram-игра Car Hunt: Telegram-бот + worker + RabbitMQ + SQLite + FastAPI + Telegram Mini App.
-Целевая версия Python — 3.12. Состав сервисов и сценарий запуска соответствует ТЗ Car Hunt v2.0.
+Car Hunt — командная игра в Telegram. Игрок фотографирует автомобиль, бот распознаёт его, сверяет результат с каталогом и начисляет очки. Найденные машины появляются в личной коллекции, а очки учитываются в общем рейтинге.
 
-## Что есть в проекте
+## Как играть
 
-- `main.py`, `bot/` — Telegram long polling, команды, приём одиночных фото, коллекция и уведомления.
-- `worker.py`, `messaging/` — RabbitMQ producer/consumer, подтверждения доставки и worker.
-- `database/`, `game/`, `recognition/`, `scripts/` — SQLite, каталог, игровые правила, распознавание и импорт данных.
-- `api.py`, `web/` — FastAPI и четыре экрана Telegram Mini App.
-- `shared/schemas.py` — единые DTO очереди.
-- `tests/` — модульные и интеграционные проверки.
+1. Открой [@CarHuntGameBot](https://t.me/CarHuntGameBot) и отправь `/start`.
+2. Пришли **одну фотографию автомобиля** обычным фото в личный чат бота. Бот подтвердит приём и пришлёт результат отдельным сообщением.
+3. Открой **Car Hunt** через меню бота или кнопку под свежим `/start`. На главной видны очки, место и последние находки. В **Коллекции** хранится гараж, в **Рейтинге** видны результаты игроков, в **Профиле** отображается личная статистика.
 
-## Как запустить на сервере
+| Команда | Что показывает |
+| --- | --- |
+| `/help` | Правила и подсказки |
+| `/collection` | Твои находки |
+| `/profile` | Очки и статистику |
+| `/leaderboard` | Общий рейтинг |
 
-На сервере должен быть Docker Engine и Docker Compose v2. В корне клона репозитория создайте `.env` на основе `.env.example` и задайте:
+Количество очков зависит от редкости автомобиля, которую игра рассчитывает по цене в каталоге. Учитывается каждое новое засчитанное фото. Повтор того же снимка у одного игрока очков не добавляет. Если марку и модель определить не удалось или в каталоге нет подходящей записи, бот сообщает об этом.
 
-- `TELEGRAM_BOT_TOKEN` — новый токен от @BotFather (только в секретах сервера, никогда не в Git).
-- `BOT_USERNAME=CarHuntGameBot`.
-- `MINI_APP_URL` — публичный HTTPS URL, который ведёт на FastAPI этого сервера. До настройки HTTPS бот работает, но кнопка Mini App не появится.
-- `RABBITMQ_PASSWORD` — свой URL-safe пароль.
-- `LLM_MODE=stub` для тестового прогона. В этом режиме worker всегда выдаёт фиксированный ответ Porsche 911 Turbo S 992; это не реальное распознавание.
-- `TELEGRAM_PROXY_URL` — необязательный URL прокси для запросов к Telegram. Прокси должен быть доступен из контейнеров.
+## Запуск своего стенда
 
-Для настоящего распознавания переключите `LLM_MODE=live` и заполните `LLM_PROVIDER` (`openai` или `anthropic`), `LLM_MODEL` и `LLM_API_KEY`. API-ключ LLM хранится только в `.env` / secrets сервера.
+Понадобятся **Docker Engine и Docker Compose v2**, токен бота от [@BotFather](https://t.me/BotFather) и доступ к модели для реального распознавания. Для разработки и тестов используются Python 3.12 и `uv`.
 
-Каталог `data/cars_fixture.csv` уже включён и используется как небольшой тестовый каталог. Для защиты лабораторной и тестового прогона его достаточно. Полный подготовленный каталог можно импортировать отдельно, если у команды есть право его распространять.
+### 1. Настрой окружение
 
-После настройки `.env` выполните из корня проекта:
+Если `.env` ещё нет, скопируй шаблон из корня проекта в PowerShell.
 
-```bash
-docker compose up --build -d --wait
-docker compose ps
-docker compose logs -f bot worker api
+```powershell
+Copy-Item .env.example .env
 ```
 
-В `db-init` импортируется CSV и создаётся SQLite-схема. Затем запускаются все четыре сервиса: RabbitMQ, API, бот и worker. Обычный `docker compose up -d` запускает bot и worker автоматически — они не скрыты за отдельным profile.
+Заполни локальный `.env`.
 
-API публикуется только на `127.0.0.1:${API_HOST_PORT}`. Публичный HTTPS доступ настраивается внешним туннелем / reverse proxy только к этому порту. Не публикуйте напрямую порт RabbitMQ.
+| Параметр | Значение |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Токен бота от BotFather |
+| `BOT_USERNAME` | Имя бота без `@` |
+| `RABBITMQ_PASSWORD` | Собственный пароль из URL-безопасных символов |
+| `MINI_APP_URL` | Публичный HTTPS-адрес API. Можно добавить после запуска туннеля |
+| `CATALOG_CSV` | `/app/data/cars_fixture.csv` для тестов или `/app/data/cars.csv` для полного каталога |
 
-Проверка API на сервере:
+Режим `LLM_MODE=stub` из шаблона нужен для проверки цепочки. В нём на фото возвращается тестовый Porsche 911 Turbo S. Для игры с реальным распознаванием на стенде используется Yandex AI Studio:
 
-```bash
+```dotenv
+LLM_MODE=live
+LLM_PROVIDER=yandex
+YANDEX_FOLDER_ID=
+YANDEX_API_KEY=
+YANDEX_VISION_MODEL=qwen3.6-35b-a3b
+```
+
+Укажи ID каталога и секретный API-ключ сервисного аккаунта. Для ручной настройки нужны роль `ai.languageModels.user` и область действия `yc.ai.foundationModels.execute`. [Создание API-ключа Яндекса](https://aistudio.yandex.ru/ru/docs/ai-studio/quickstart/)
+
+Для OpenRouter задай `LLM_PROVIDER=openai`, `LLM_BASE_URL=https://openrouter.ai/api/v1/chat/completions`, `LLM_MODEL` и `LLM_API_KEY`. Для прямых API OpenAI и Anthropic используй соответственно `openai` и `anthropic` и оставь `LLM_BASE_URL` пустым. Если из контейнеров нужен прокси, для Telegram используется `TELEGRAM_PROXY_URL`, а для OpenRouter, OpenAI и Anthropic — `LLM_PROXY_URL`.
+
+Полный каталог положи в `data/cars.csv` и укажи его в `CATALOG_CSV` до запуска. В репозитории есть небольшая тестовая выборка. Формат и источники описаны в [документации каталога](docs/catalog.md).
+
+### 2. Запусти сервисы
+
+```sh
+docker compose up --build -d --wait
+docker compose ps
 curl http://127.0.0.1:8000/health
 ```
 
-Ожидается `{"status":"ok"}`. Откройте Telegram, найдите `@CarHuntGameBot`, отправьте `/start`, затем отдельную фотографию машины как обычное фото. С `LLM_MODE=stub` тестовая фотография даст фиксированный ответ Porsche из fixture. После успешной находки проверьте `/collection`, `/profile`, `/leaderboard` и четыре раздела Mini App.
+`db-init` создаёт SQLite и импортирует каталог, затем запускаются RabbitMQ, API, бот и воркер. У API проверка `/health` должна вернуть `{"status":"ok"}`. Если поменял каталог на работающем стенде, выполни `docker compose run --rm --no-deps db-init`.
 
-## Важно про Mini App
+### 3. Подключи Mini App
 
-Telegram Web App должен открываться по HTTPS. Значение `MINI_APP_URL` должно совпадать с публичным адресом API/Web App. При смене туннеля адрес нужно обновить в `.env` и перезапустить бота/API. Ссылки Telegram с токеном не возвращаются frontend.
+На стенде используется **Tailscale Funnel**. Войди в Tailscale на хосте, где доступен локальный порт API, и выполни:
 
-## Локальные проверки
+```sh
+tailscale funnel --bg 8000
+```
 
-```bash
+Подтверди включение Funnel по ссылке, если Tailscale попросит. Проверь публичный URL через `/health`, укажи его в `MINI_APP_URL` и примени настройки:
+
+```sh
+docker compose up -d --no-deps bot
+```
+
+Если задан другой `API_HOST_PORT`, используй его вместо `8000`. Для Mini App достаточно опубликовать API. RabbitMQ и SQLite остаются локальными. Адрес Funnel привязан к узлу, а доступность зависит от работы хоста, Docker и Tailscale. Для отдельного сервера подойдёт и HTTPS reverse proxy. [Документация Tailscale Funnel](https://tailscale.com/docs/reference/tailscale-cli/funnel)
+
+## Архитектура
+
+```text
+Фото → Telegram-бот → RabbitMQ → воркер ↔ модель распознавания
+                                  воркер → каталог и начисления → SQLite
+                                         Telegram-бот ← SQLite
+                                          Mini App ↔ FastAPI ↔ SQLite
+```
+
+- `bot/`, `main.py` — команды, приём фото и открытие Mini App.
+- `messaging/`, `worker.py`, `shared/` — очередь, формат задания, обработка, ограниченные повторы и уведомления.
+- `recognition/`, `game/`, `database/` — адаптеры моделей, поиск по каталогу, начисления и хранение прогресса.
+- `api.py`, `web/` — FastAPI и Mini App. API проверяет подпись Telegram и выдаёт фото только владельцу находки.
+
+## Проверки и обслуживание
+
+```sh
 uv sync --locked
 uv run --locked pytest -q
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+node --check web/app.js
 ```
 
-Для интеграционных тестов запусти RabbitMQ и передай его AMQP-адрес
-через `TEST_RABBITMQ_URL`. Для проверки API без Telegram-бота используй
-`docker compose up --build -d --wait api rabbitmq`.
+Для тестов с реальным RabbitMQ запусти брокер и задай `TEST_RABBITMQ_URL` с адресом `amqp://`, доступным из окружения тестов. Без него тесты очереди будут пропущены. Node.js нужен только для проверки JavaScript.
 
-## Остановка
+GitHub Actions запускает эти проверки на каждом пуше в `main` и для pull request в `main`. В CI поднимается отдельный тестовый RabbitMQ.
 
-```bash
-docker compose down
+Для проверки стенда отправь в Telegram два разных автомобиля из каталога и кадр без машины. Убедись, что результаты приходят в чат, очки и находки появляются в Mini App. Для проверки восстановления останови воркер, отправь фото, затем запусти воркер и проверь, что задача отработала один раз.
+
+```sh
+docker compose logs -f bot worker api
+sh scripts/monitor.sh
+docker compose exec -T api python -m scripts.backup_database /app/state/game.db /app/state/backup.db
 ```
 
-Именованные тома `game-data` и `rabbitmq-data` сохраняются. Не добавляйте `-v`, если хотите сохранить SQLite и очередь.
+Для резервной копии выбери свободное имя в томе. При необходимости скопируй файл на хост через `docker compose cp`. Команда `docker compose down` останавливает сервисы, сохраняя тома SQLite и RabbitMQ.
 
-## Безопасность
-
-- Не загружайте `.env`, реальные токены, LLM API-ключи, пароли RabbitMQ, `state/`, `logs/` и `*.db` в Git.
-- Если токен бота попал в переписку или коммит, отзовите его через @BotFather и используйте новый.
-- Фотографируйте автомобили только из безопасных общедоступных мест. Игра не собирает номера и геолокацию.
+Токены и ключи хранятся в локальном `.env` или секретах стенда. Фото отправляются внешней модели для распознавания. Бот уведомляет об этом в чате.

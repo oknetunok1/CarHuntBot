@@ -51,9 +51,7 @@ async def process_delivery(repo, llm, task_id: str, photo: bytes):
         candidates = repo.get_catalog_candidates(key) if key else []
         decision = decide(rec, candidates)
         if decision.code == "found":
-            return repo.save_capture(
-                task_id, decision.car.id, photo_hash, decision.reward
-            )
+            return repo.save_capture(task_id, decision.car.id, photo_hash, decision.reward)
         return repo.finish_task(task_id, decision.code)
 
 
@@ -62,9 +60,7 @@ def deliver(repo, llm, task, photo=b"photo-1"):
 
 
 def rec(brand, model, generation=None, is_car=True):
-    return Recognition(
-        is_car=is_car, brand=brand, model=model, generation=generation, color=None
-    )
+    return Recognition(is_car=is_car, brand=brand, model=model, generation=generation, color=None)
 
 
 @pytest.fixture
@@ -81,9 +77,7 @@ def alice(repo):
 
 
 def new_task(repo, user, unique="U1"):
-    return repo.create_task(
-        user.id, user.telegram_id, next(_msg), f"F-{unique}", unique
-    )
+    return repo.create_task(user.id, user.telegram_id, next(_msg), f"F-{unique}", unique)
 
 
 def test_found_with_stub_gives_epic_150_and_notification_flow(repo, alice):
@@ -115,9 +109,7 @@ def test_same_photo_in_new_message_is_duplicate_without_llm_call(repo, alice):
     llm = StubRecognitionClient()
     assert deliver(repo, llm, new_task(repo, alice, "U1")).code == "found"
     same_unique = deliver(repo, llm, new_task(repo, alice, "U1"))
-    same_bytes = deliver(
-        repo, llm, new_task(repo, alice, "U2")
-    )  # то же фото, другой unique_id
+    same_bytes = deliver(repo, llm, new_task(repo, alice, "U2"))  # то же фото, другой unique_id
     assert (same_unique.code, same_bytes.code) == ("duplicate_photo", "duplicate_photo")
     assert llm.calls == 1
     assert repo.get_collection(alice.id).total == 1
@@ -126,9 +118,7 @@ def test_same_photo_in_new_message_is_duplicate_without_llm_call(repo, alice):
 def test_different_photos_of_same_model_accumulate(repo, alice):
     llm = StubRecognitionClient()
     totals = [
-        deliver(
-            repo, llm, new_task(repo, alice, f"U{i}"), f"photo-{i}".encode()
-        ).total_points
+        deliver(repo, llm, new_task(repo, alice, f"U{i}"), f"photo-{i}".encode()).total_points
         for i in range(3)
     ]
     assert totals == [150, 300, 450]
@@ -192,9 +182,7 @@ def test_alias_and_brand_alias_reach_the_catalog(repo, alice):
 
 
 def test_legendary_reward_from_catalog_price(repo, alice):
-    outcome = deliver(
-        repo, StubRecognitionClient(rec("Bugatti", "Veyron")), new_task(repo, alice)
-    )
+    outcome = deliver(repo, StubRecognitionClient(rec("Bugatti", "Veyron")), new_task(repo, alice))
     assert (outcome.capture.rarity, outcome.total_points) == ("legendary", 300)
 
 
@@ -241,9 +229,7 @@ def test_config_error_is_not_retried(repo, alice):
 def test_worker_crash_keeps_attempt_counter_across_redelivery(repo, alice):
     task = new_task(repo, alice)
     task_id = str(task.task.task_id)
-    repo.begin_attempt(
-        task_id, MAX_ATTEMPTS
-    )  # первая доставка: попытку взяли и процесс упал
+    repo.begin_attempt(task_id, MAX_ATTEMPTS)  # первая доставка: попытку взяли и процесс упал
     assert repo.get_task(task_id).status == "processing"
     llm = StubRecognitionClient()
     assert deliver(repo, llm, task).code == "found"
@@ -290,8 +276,6 @@ def test_bot_side_flow_before_the_worker(repo, alice):
     task = repo.create_task(alice.id, 77, 5, "F", "U")
     again = repo.create_task(alice.id, 77, 5, "F", "U")  # тот же апдейт Telegram
     assert again.task.task_id == task.task.task_id
-    assert [t.task.task_id for t in repo.list_unpublished_tasks()] == [
-        task.task.task_id
-    ]
+    assert [t.task.task_id for t in repo.list_unpublished_tasks()] == [task.task.task_id]
     repo.mark_published(str(task.task.task_id))
     assert repo.list_unpublished_tasks() == []

@@ -62,9 +62,7 @@ async def evaluate(
             ok = decision.code == "not_car"
             verdicts["correct_reject" if ok else "false_positive"] += 1
             if not ok:
-                failures.append(
-                    f"- {name}: кадра без авто засчитан как {decision.code}"
-                )
+                failures.append(f"- {name}: кадра без авто засчитан как {decision.code}")
             continue
 
         want = make_keys(
@@ -131,9 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model")
     parser.add_argument("--base-url")
     parser.add_argument("--report", type=Path)
-    parser.add_argument(
-        "--delay", type=float, default=0.0, help="seconds between requests"
-    )
+    parser.add_argument("--delay", type=float, default=0.0, help="seconds between requests")
     args = parser.parse_args(argv)
 
     try:
@@ -141,8 +137,11 @@ def main(argv: list[str] | None = None) -> int:
             args.mode,
             provider=args.provider,
             model=args.model,
-            api_key=os.environ.get("LLM_API_KEY"),
+            api_key=os.environ.get(
+                "YANDEX_API_KEY" if args.provider == "yandex" else "LLM_API_KEY"
+            ),
             base_url=args.base_url,
+            yandex_folder_id=os.environ.get("YANDEX_FOLDER_ID"),
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -154,9 +153,7 @@ def main(argv: list[str] | None = None) -> int:
 
     async def run() -> tuple[Counter, list[str], int]:
         try:
-            return await evaluate(
-                client, manifest, args.manifest.parent, catalog, delay=args.delay
-            )
+            return await evaluate(client, manifest, args.manifest.parent, catalog, delay=args.delay)
         finally:
             closer = getattr(client, "aclose", None)
             if closer is not None:

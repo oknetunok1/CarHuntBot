@@ -11,5 +11,8 @@ __pycache__/
 *.py[cod]
 /state/
 /logs/
+/data/cars.csv
+/eval_sample/
+/Car_Hunt_TZ_v2.txt
 *.db
 *.db-*

@@ -18,9 +18,62 @@ from api import create_app
 from bot.handlers import BotService
 from integration import load_repository
 from messaging import consumer, producer
-from recognition.client import StubRecognitionClient
+from recognition.client import HttpResponse, StubRecognitionClient
+from recognition.errors import TemporaryRecognitionError
 from scripts.import_dataset import import_catalog
-from worker import Worker
+from worker import Worker, recognition_client_from_env
+
+
+def test_worker_routes_openrouter_request(monkeypatch):
+    endpoint = "https://openrouter.ai/api/v1/chat/completions"
+    monkeypatch.setenv("LLM_MODE", "live")
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("LLM_MODEL", "openrouter/free")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    with pytest.raises(ValueError, match="LLM_BASE_URL"):
+        recognition_client_from_env()
+
+    monkeypatch.setenv("LLM_BASE_URL", endpoint)
+    post = AsyncMock(side_effect=TimeoutError)
+    monkeypatch.setattr("recognition.client.AiohttpTransport.post_json", post)
+    client = recognition_client_from_env()
+
+    with pytest.raises(TemporaryRecognitionError):
+        asyncio.run(client.recognize_car(b"photo"))
+    assert post.await_args.args == (endpoint,)
+    assert post.await_args.kwargs["payload"]["model"] == "openrouter/free"
+
+
+def test_worker_yandex_uses_its_own_credentials_and_vision_request(monkeypatch):
+    monkeypatch.setenv("LLM_MODE", "live")
+    monkeypatch.setenv("LLM_PROVIDER", "yandex")
+    monkeypatch.setenv("LLM_API_KEY", "openrouter-test-key")
+    monkeypatch.setenv("LLM_PROXY_URL", "http://openrouter-proxy.invalid")
+    monkeypatch.setenv("LLM_BASE_URL", "https://openrouter.ai/api/v1/chat/completions")
+    monkeypatch.setenv("YANDEX_FOLDER_ID", "test-folder")
+    monkeypatch.delenv("YANDEX_VISION_MODEL", raising=False)
+    monkeypatch.delenv("YANDEX_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="YANDEX_API_KEY"):
+        recognition_client_from_env()
+
+    monkeypatch.setenv("YANDEX_API_KEY", "yandex-test-key")
+    body = (
+        b'{"choices":[{"message":{"content":"{\\"is_car\\":false,\\"brand\\":null,'
+        b'\\"model\\":null,\\"generation\\":null,\\"color\\":null}"}}]}'
+    )
+    post = AsyncMock(return_value=HttpResponse(200, {}, body))
+    monkeypatch.setattr("recognition.client.AiohttpTransport.post_json", post)
+    client = recognition_client_from_env()
+    assert asyncio.run(client.recognize_car(b"photo")).is_car is False
+    assert post.await_args.args == ("https://ai.api.cloud.yandex.net/v1/chat/completions",)
+    request = post.await_args.kwargs
+    assert request["headers"]["authorization"] == "Api-Key yandex-test-key"
+    assert request["headers"]["OpenAI-Project"] == "test-folder"
+    assert request["payload"]["model"] == "gpt://test-folder/qwen3.6-35b-a3b"
+    assert request["payload"]["reasoning_effort"] == "none"
+    assert request["payload"]["messages"][1]["content"][1]["type"] == "image_url"
+    assert request["payload"]["response_format"]["type"] == "json_schema"
 
 
 @pytest.mark.integration
@@ -57,7 +110,8 @@ def test_bot_photo_reaches_mini_app_even_when_worker_stops_before_ack(
     async def check_flow():
         service = BotService(repo, settings)
         accept_photo = next(
-            handler.callback for handler in service.router.message.handlers
+            handler.callback
+            for handler in service.router.message.handlers
             if handler.callback.__name__ == "photo_handler"
         )
         message = SimpleNamespace(

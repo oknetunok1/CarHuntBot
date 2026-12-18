@@ -6,7 +6,6 @@ from typing import Any
 
 from integration import get_field
 
-
 OUTCOME_MESSAGES = {
     "duplicate_photo": "Этот снимок уже есть в твоей коллекции.",
     "not_car": "На фото не найден автомобиль. Попробуй другой снимок.",
@@ -62,10 +61,7 @@ def format_profile(profile: Any) -> str:
     captures = int(get_field(profile, "capture_count", 0) or 0)
     models = int(get_field(profile, "distinct_models", 0) or 0)
     return (
-        f"Профиль: {name}\n\n"
-        f"⭐ Очки: {points}\n"
-        f"🚘 Находок: {captures}\n"
-        f"🏷 Разных моделей: {models}"
+        f"Профиль: {name}\n\n⭐ Очки: {points}\n🚘 Находок: {captures}\n🏷 Разных моделей: {models}"
     )
 
 

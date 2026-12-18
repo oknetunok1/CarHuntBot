@@ -1,4 +1,4 @@
-"""Small compatibility layer for the modules owned by participants 2 and 3.
+"""Helpers for calling the repository and queue from the bot and API.
 
 Repository methods in the specification are synchronous. They are always run
 in a worker thread so sqlite3 never blocks the asyncio event loop.
@@ -14,27 +14,21 @@ from typing import Any
 
 
 class IntegrationError(RuntimeError):
-    """Raised when a teammate-owned integration module is unavailable."""
+    """Raised when a required integration module or method is unavailable."""
 
 
 def load_repository(db_path: str) -> Any:
     try:
         module = importlib.import_module("database.repository")
     except ImportError as exc:
-        raise IntegrationError(
-            "Не найден database/repository.py участника №2. "
-            "Добавьте модуль в общий проект и повторите запуск."
-        ) from exc
+        raise IntegrationError("Не найден модуль database/repository.py.") from exc
     return module.SqliteRepository(db_path)
 
 
 async def repo_call(repository: Any, method_name: str, *args: Any, **kwargs: Any) -> Any:
     method = getattr(repository, method_name, None)
     if method is None:
-        raise IntegrationError(
-            f"В database/repository.py отсутствует функция {method_name}(). "
-            "Сверьте интерфейс с integration_contract.md."
-        )
+        raise IntegrationError(f"В database/repository.py отсутствует метод {method_name}().")
     if inspect.iscoroutinefunction(method):
         return await method(*args, **kwargs)
     result = await asyncio.to_thread(method, *args, **kwargs)

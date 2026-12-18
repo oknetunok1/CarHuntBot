@@ -94,17 +94,11 @@ def load_aliases(path: Path | str) -> AliasTable:
         model = normalize_car_name(entry["model"])
         if not alias or not model:
             raise ValueError(f"empty model alias: {entry!r}")
-        generation = (
-            normalize_car_name(entry["generation"]) if entry.get("generation") else None
-        )
+        generation = normalize_car_name(entry["generation"]) if entry.get("generation") else None
         when = (
-            normalize_car_name(entry["when_generation"])
-            if entry.get("when_generation")
-            else None
+            normalize_car_name(entry["when_generation"]) if entry.get("when_generation") else None
         )
-        models.setdefault((brand_key, alias), []).append(
-            ModelAlias(model, generation, when)
-        )
+        models.setdefault((brand_key, alias), []).append(ModelAlias(model, generation, when))
 
     return AliasTable(
         brands,
@@ -164,9 +158,7 @@ class CarQuery:
     generation_key: str  # "" = поколение неизвестно
 
 
-def build_query(
-    recognition: Recognition, aliases: AliasTable | None = None
-) -> CarQuery | None:
+def build_query(recognition: Recognition, aliases: AliasTable | None = None) -> CarQuery | None:
     """Ключи ответа LLM. None, если марки или модели нет (даже после очистки)."""
     if not recognition.is_car or not recognition.brand or not recognition.model:
         return None
@@ -179,11 +171,7 @@ def build_query(
 
     candidates = table.models.get((brand_key, model_key), ())
     chosen = next(
-        (
-            a
-            for a in candidates
-            if a.when_generation and a.when_generation == generation_key
-        ),
+        (a for a in candidates if a.when_generation and a.when_generation == generation_key),
         None,
     ) or next((a for a in candidates if a.when_generation is None), None)
     if chosen is not None:

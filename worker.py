@@ -25,7 +25,7 @@ from config import Settings, create_telegram_bot, validate_bot_token
 from database.repository import SqliteRepository
 from game.service import catalog_lookup_key, decide
 from messaging.consumer import RejectTask, consume_tasks
-from recognition.client import RecognitionClient, build_client
+from recognition.client import AiohttpTransport, RecognitionClient, build_client
 from recognition.errors import RecognitionError, TemporaryRecognitionError
 from shared.schemas import Outcome, RecognitionTaskV1, TaskState
 
@@ -91,7 +91,9 @@ class Worker:
         await self.notify(task, outcome)
         logger.info(
             "task_id=%s outcome=%s elapsed_seconds=%.3f",
-            task_id, outcome.code, monotonic() - started,
+            task_id,
+            outcome.code,
+            monotonic() - started,
         )
 
     async def process(self, state: TaskState) -> Outcome:
@@ -109,7 +111,9 @@ class Worker:
                 code, delay = "photo_invalid", None
             except RecognitionError as error:
                 code = error.outcome_code
-                delay = retry_delay(attempt.attempts, error.retry_after) if error.retryable else None
+                delay = (
+                    retry_delay(attempt.attempts, error.retry_after) if error.retryable else None
+                )
             except TelegramEntityTooLarge:
                 code, delay = "photo_invalid", None
             except TelegramRetryAfter as error:
@@ -200,6 +204,38 @@ class Worker:
             await asyncio.to_thread(self.repo.set_notification_state, task_id, "abandoned")
 
 
+def recognition_client_from_env() -> RecognitionClient:
+    mode = os.getenv("LLM_MODE", "stub")
+    provider = os.getenv("LLM_PROVIDER", "").strip().lower()
+    if mode.strip().lower() == "live" and provider == "yandex":
+        if not os.getenv("YANDEX_API_KEY", "").strip():
+            raise ValueError("Set YANDEX_API_KEY for the yandex provider")
+        return build_client(
+            mode,
+            provider=provider,
+            model=os.getenv("YANDEX_VISION_MODEL", "qwen3.6-35b-a3b"),
+            api_key=os.getenv("YANDEX_API_KEY"),
+            yandex_folder_id=os.getenv("YANDEX_FOLDER_ID"),
+        )
+    model = os.getenv("LLM_MODEL", "").strip()
+    base_url = os.getenv("LLM_BASE_URL", "").strip() or None
+    if (
+        mode.strip().lower() == "live"
+        and model == "openrouter/free"
+        and base_url != "https://openrouter.ai/api/v1/chat/completions"
+    ):
+        raise ValueError("Set LLM_BASE_URL=https://openrouter.ai/api/v1/chat/completions")
+    proxy = os.getenv("LLM_PROXY_URL", "").strip()
+    return build_client(
+        mode,
+        provider=provider,
+        model=model,
+        api_key=os.getenv("LLM_API_KEY"),
+        base_url=base_url,
+        transport=AiohttpTransport(proxy=proxy) if proxy else None,
+    )
+
+
 async def main() -> None:
     settings = Settings.from_env()
     validate_bot_token(settings)
@@ -207,12 +243,7 @@ async def main() -> None:
         level=settings.log_level,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    client = build_client(
-        os.getenv("LLM_MODE", "stub"),
-        provider=os.getenv("LLM_PROVIDER"),
-        model=os.getenv("LLM_MODEL"),
-        api_key=os.getenv("LLM_API_KEY"),
-    )
+    client = recognition_client_from_env()
     min_interval = float(os.getenv("LLM_MIN_INTERVAL_SECONDS", "1"))
     if not 0 <= min_interval < float("inf"):
         raise ValueError("LLM_MIN_INTERVAL_SECONDS must be finite and non-negative")

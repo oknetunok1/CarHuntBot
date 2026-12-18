@@ -20,9 +20,7 @@ COLS = {"brand": "brand", "model": "model", "generation": "generation",
 
 
 def rows(*items):
-    return [
-        {"brand": b, "model": m, "generation": g, "price": p} for b, m, g, p in items
-    ]
+    return [{"brand": b, "model": m, "generation": g, "price": p} for b, m, g, p in items]
 
 
 @pytest.mark.parametrize(
@@ -97,9 +95,7 @@ def test_duplicates_use_median_and_report_discrepancy():
 
 
 def test_keys_collapse_brand_prefix_and_aliases():
-    source = rows(
-        ("VW", "VW Golf GTI", "", "35000"), ("Volkswagen", "Golf GTI", "", "36000")
-    )
+    source = rows(("VW", "VW Golf GTI", "", "35000"), ("Volkswagen", "Golf GTI", "", "36000"))
     records, report = prepare(source, COLS, assume_usd=True)
     assert len(records) == 1 and records[0]["price_usd"] == 35_500
     assert report.discrepancies
@@ -121,10 +117,7 @@ def test_cli_end_to_end(tmp_path, capsys):
     assert code == 0
     with out.open(encoding="utf-8", newline="") as fh:
         parsed = list(csv.DictReader(fh))
-    assert (
-        out.read_text(encoding="utf-8").splitlines()[0]
-        == "brand,model,generation,price_usd"
-    )
+    assert out.read_text(encoding="utf-8").splitlines()[0] == "brand,model,generation,price_usd"
     assert parsed == [
         {
             "brand": "Bugatti",

@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 from aiogram import Dispatcher
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
 from bot.handlers import BotService
@@ -55,7 +56,7 @@ async def main() -> None:
                     web_app=WebAppInfo(url=settings.mini_app_url),
                 )
             )
-        except Exception as exc:
+        except TelegramAPIError as exc:
             logging.getLogger(__name__).warning(
                 "Could not configure Mini App menu button: %s", type(exc).__name__
             )

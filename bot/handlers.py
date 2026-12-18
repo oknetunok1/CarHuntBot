@@ -7,7 +7,8 @@ import importlib
 import inspect
 import logging
 from collections import defaultdict
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramAPIError
@@ -48,9 +49,7 @@ class BotService:
     @staticmethod
     def _display_name(user: Any) -> str:
         parts = [getattr(user, "first_name", None), getattr(user, "last_name", None)]
-        name = " ".join(
-            part.strip() for part in parts if isinstance(part, str) and part.strip()
-        )
+        name = " ".join(part.strip() for part in parts if isinstance(part, str) and part.strip())
         return name or getattr(user, "username", None) or f"Игрок {user.id}"
 
     async def _user_id(self, telegram_user: Any) -> int:
@@ -68,7 +67,7 @@ class BotService:
             return self.publisher
         try:
             module = importlib.import_module("messaging.producer")
-            publish = getattr(module, "publish_task")
+            publish = module.publish_task
         except (ImportError, AttributeError) as exc:
             raise IntegrationError(
                 "Не найден messaging/producer.py участника №3 с async publish_task(task)."
@@ -101,7 +100,7 @@ class BotService:
                 await repo_call(self.repository, "mark_published", task_id)
                 logger.info("task_id=%s publication=confirmed", task_id)
                 return True
-            except Exception as exc:  # broker errors must not stop Telegram polling
+            except Exception as exc:  # noqa: BLE001 - Leave failed publications pending for retry.
                 logger.warning(
                     "task_id=%s publication=unconfirmed error_type=%s",
                     task_id,
@@ -112,7 +111,7 @@ class BotService:
     async def recover_pending_tasks(self) -> None:
         try:
             tasks = await repo_call(self.repository, "list_unpublished_tasks", limit=20)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Retry the repository scan on the next interval.
             logger.error("Pending-task scan failed: %s", type(exc).__name__)
             return
         for task in tasks or []:
@@ -363,6 +362,5 @@ class BotService:
         @self.router.message(F.text & ~F.text.startswith("/"))
         async def text_handler(message: Message) -> None:
             await message.answer(
-                "Чтобы добавить автомобиль, отправь его фотографию. "
-                "Список команд: /help."
+                "Чтобы добавить автомобиль, отправь его фотографию. Список команд: /help."
             )

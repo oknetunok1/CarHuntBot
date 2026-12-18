@@ -38,9 +38,7 @@ COLUMN_SYNONYMS = {
 }
 
 _USD_MARKS = {"$", "usd", "us$", "u.s. dollar", "dollar", "dollars"}
-_OTHER_CURRENCY = re.compile(
-    r"[€£¥₽]|\b(eur|gbp|rub|jpy|cny|chf|cad|aud)\b", re.IGNORECASE
-)
+_OTHER_CURRENCY = re.compile(r"[€£¥₽]|\b(eur|gbp|rub|jpy|cny|chf|cad|aud)\b", re.IGNORECASE)
 _PLAIN = re.compile(r"^\d+(\.\d+)?$")
 _THOUSANDS_COMMA = re.compile(r"^\d{1,3}(,\d{3})+(\.\d+)?$")
 _EU_AMBIGUOUS = re.compile(r"^\d{1,3}(\.\d{3})+$|^\d+,\d{1,2}$")
@@ -54,9 +52,7 @@ class PriceParse:
     reason: str | None = None  # причина исключения
 
 
-def parse_price(
-    raw: str, currency: str = "", *, assume_usd: bool = False
-) -> PriceParse:
+def parse_price(raw: str, currency: str = "", *, assume_usd: bool = False) -> PriceParse:
     """Однозначная положительная цена в USD -> целые доллары, иначе причина."""
     text = (raw or "").strip().replace("\u00a0", " ")
     cur = (currency or "").strip().lower()
@@ -65,9 +61,7 @@ def parse_price(
     if _OTHER_CURRENCY.search(text) or (cur and cur not in _USD_MARKS):
         return PriceParse(None, "non_usd_currency")
 
-    explicit_usd = cur in _USD_MARKS or bool(
-        re.search(r"\$|\busd\b", text, re.IGNORECASE)
-    )
+    explicit_usd = cur in _USD_MARKS or bool(re.search(r"\$|\busd\b", text, re.IGNORECASE))
     number = re.sub(r"\$|\busd\b|\bus\b", "", text, flags=re.IGNORECASE).strip()
     number = number.replace(" ", "").replace("_", "")
     if _EU_AMBIGUOUS.match(number):
@@ -104,9 +98,7 @@ def clean_text(value: str | None) -> str:
 class Report:
     source_rows: int = 0
     excluded: Counter = field(default_factory=Counter)
-    excluded_examples: dict[str, list[int]] = field(
-        default_factory=lambda: defaultdict(list)
-    )
+    excluded_examples: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
     merged_duplicates: int = 0
     discrepancies: list[tuple[str, list[int], int]] = field(default_factory=list)
     kept: int = 0
@@ -140,9 +132,7 @@ class Report:
         return "\n".join(lines) + "\n"
 
 
-def detect_columns(
-    header: list[str], overrides: dict[str, str | None]
-) -> dict[str, str | None]:
+def detect_columns(header: list[str], overrides: dict[str, str | None]) -> dict[str, str | None]:
     lowered = {h.strip().lower(): h for h in header}
     result: dict[str, str | None] = {}
     for logical, synonyms in COLUMN_SYNONYMS.items():
@@ -173,9 +163,7 @@ def prepare(
         brand = clean_text(row.get(columns["brand"] or ""))
         model = clean_text(row.get(columns["model"] or ""))
         generation = (
-            clean_text(row.get(columns["generation"] or ""))
-            if columns["generation"]
-            else ""
+            clean_text(row.get(columns["generation"] or "")) if columns["generation"] else ""
         )
         if not brand:
             report.exclude(line_no, "missing_brand")
@@ -184,9 +172,7 @@ def prepare(
             report.exclude(line_no, "missing_model")
             continue
         currency = row.get(columns["currency"] or "", "") if columns["currency"] else ""
-        parsed = parse_price(
-            row.get(columns["price"] or "", ""), currency, assume_usd=assume_usd
-        )
+        parsed = parse_price(row.get(columns["price"] or "", ""), currency, assume_usd=assume_usd)
         if parsed.value is None:
             report.exclude(line_no, parsed.reason or "unparseable_price")
             continue
@@ -276,9 +262,7 @@ def main(argv: list[str] | None = None) -> int:
         rows = list(reader)
         header = list(reader.fieldnames or [])
     try:
-        columns = detect_columns(
-            header, {k: getattr(args, f"{k}_col") for k in COLUMN_SYNONYMS}
-        )
+        columns = detect_columns(header, {k: getattr(args, f"{k}_col") for k in COLUMN_SYNONYMS})
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

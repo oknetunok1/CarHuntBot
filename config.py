@@ -24,7 +24,7 @@ class Settings:
     telegram_proxy_url: str = field(default="", repr=False)
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls) -> Settings:
         load_dotenv()
         try:
             max_age = int(os.getenv("INIT_DATA_MAX_AGE_SECONDS", "3600"))

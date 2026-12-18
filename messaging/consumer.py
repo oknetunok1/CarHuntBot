@@ -22,9 +22,8 @@ async def consume_tasks(handle_task: Callable[[RecognitionTaskV1], Awaitable[Non
             async for message in deliveries:
                 try:
                     task = RecognitionTaskV1.model_validate_json(message.body)
-                    if (
-                        message.content_type != JSON_CONTENT_TYPE
-                        or message.message_id != str(task.task_id)
+                    if message.content_type != JSON_CONTENT_TYPE or message.message_id != str(
+                        task.task_id
                     ):
                         raise ValueError("Task metadata does not match the payload")
                 except ValueError:
@@ -36,5 +35,7 @@ async def consume_tasks(handle_task: Callable[[RecognitionTaskV1], Awaitable[Non
                     try:
                         await handle_task(task)
                     except RejectTask:
-                        logger.warning("task_id=%s delivery=rejected reason=task_mismatch", task.task_id)
+                        logger.warning(
+                            "task_id=%s delivery=rejected reason=task_mismatch", task.task_id
+                        )
                         await message.reject(requeue=False)

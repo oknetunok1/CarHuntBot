@@ -5,7 +5,9 @@ from pathlib import Path
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Back up Car Hunt SQLite with a consistent snapshot")
+    parser = argparse.ArgumentParser(
+        description="Back up Car Hunt SQLite with a consistent snapshot"
+    )
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()

@@ -45,9 +45,7 @@ class DemoRepository:
         self._users_by_telegram: dict[int, DemoUser] = {}
         self._captures: dict[int, list[Any]] = {}
 
-    def register_user(
-        self, telegram_id: int, username: str | None, display_name: str
-    ) -> DemoUser:
+    def register_user(self, telegram_id: int, username: str | None, display_name: str) -> DemoUser:
         with self._lock:
             user = self._users_by_telegram.get(telegram_id)
             if user is None:
@@ -82,7 +80,11 @@ class DemoRepository:
 
     def get_capture(self, user_id: int, capture_id: int) -> Any | None:
         return next(
-            (item for item in self._captures.get(user_id, []) if getattr(item, "id", None) == capture_id),
+            (
+                item
+                for item in self._captures.get(user_id, [])
+                if getattr(item, "id", None) == capture_id
+            ),
             None,
         )
 

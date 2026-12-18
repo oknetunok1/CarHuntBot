@@ -73,7 +73,8 @@ class HttpTransport(Protocol):
 class AiohttpTransport:
     """Транспорт по умолчанию. aiohttp уже приходит вместе с aiogram."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, proxy: str | None = None) -> None:
+        self._proxy = proxy
         self._session: aiohttp.ClientSession | None = None
 
     async def post_json(
@@ -91,6 +92,7 @@ class AiohttpTransport:
                 url,
                 headers=dict(headers),
                 json=payload,
+                proxy=self._proxy,
                 timeout=aiohttp.ClientTimeout(total=timeout),
             ) as resp:
                 body = await resp.read()
@@ -231,6 +233,27 @@ class _OpenAIProvider:
         return content
 
 
+class _YandexProvider(_OpenAIProvider):
+    default_url = "https://ai.api.cloud.yandex.net/v1/chat/completions"
+
+    def __init__(self, folder_id: str) -> None:
+        self._folder_id = folder_id
+
+    def headers(self, api_key: str) -> dict[str, str]:
+        return {
+            "authorization": f"Api-Key {api_key}",
+            "content-type": "application/json",
+            "OpenAI-Project": self._folder_id,
+        }
+
+    def payload(self, model: str, image_b64: str) -> dict[str, Any]:
+        payload = super().payload(f"gpt://{self._folder_id}/{model}", image_b64)
+        payload["max_tokens"] = payload.pop("max_completion_tokens")
+        if model == "qwen3.6-35b-a3b":
+            payload["reasoning_effort"] = "none"
+        return payload
+
+
 _PROVIDERS: dict[str, _Provider] = {
     "anthropic": _AnthropicProvider(),
     "openai": _OpenAIProvider(),
@@ -253,13 +276,22 @@ class LLMRecognitionClient:
         base_url: str | None = None,
         transport: HttpTransport | None = None,
         timeout: float = LLM_REQUEST_TIMEOUT_SECONDS,
+        yandex_folder_id: str | None = None,
     ) -> None:
-        spec = _PROVIDERS.get(provider.strip().lower())
+        self._provider_name = provider.strip().lower()
+        if self._provider_name == "yandex":
+            folder_id = (yandex_folder_id or "").strip()
+            if not folder_id:
+                raise ValueError("Set YANDEX_FOLDER_ID for the yandex provider")
+            spec = _YandexProvider(folder_id)
+            if base_url and base_url != spec.default_url:
+                raise ValueError("The yandex provider requires the official AI Studio endpoint")
+        else:
+            spec = _PROVIDERS.get(self._provider_name)
         if spec is None:
-            raise ValueError(f"unsupported LLM provider, expected {sorted(_PROVIDERS)}")
+            raise ValueError("unsupported LLM provider, expected anthropic, openai or yandex")
         if not model.strip() or not api_key.strip():
             raise ValueError("LLM model and api key must be non-empty")
-        self._provider_name = provider.strip().lower()
         self._spec = spec
         self._model = model.strip()
         self._api_key = api_key
@@ -381,6 +413,7 @@ def build_client(
     api_key: str | None = None,
     base_url: str | None = None,
     transport: HttpTransport | None = None,
+    yandex_folder_id: str | None = None,
 ) -> RecognitionClient:
     """Собрать клиента по LLM_MODE / LLM_PROVIDER / LLM_MODEL / LLM_API_KEY."""
     normalized = mode.strip().lower()
@@ -390,6 +423,11 @@ def build_client(
         if not (provider and model and api_key):
             raise ValueError("live mode needs LLM_PROVIDER, LLM_MODEL, LLM_API_KEY")
         return LLMRecognitionClient(
-            provider, model, api_key, base_url=base_url, transport=transport
+            provider,
+            model,
+            api_key,
+            base_url=base_url,
+            transport=transport,
+            yandex_folder_id=yandex_folder_id,
         )
     raise ValueError("LLM_MODE must be 'live' or 'stub'")

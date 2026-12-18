@@ -1,9 +1,10 @@
 (() => {
   "use strict";
 
-  const tg = window.Telegram?.WebApp;
+  let tg = window.Telegram?.WebApp;
+  const launchData = new URLSearchParams(window.location.hash.slice(1)).get("tgWebAppData");
   const state = {
-    initData: tg?.initData || "",
+    initData: tg?.initData || launchData || "",
     botUsername: "",
     currentScreen: "home",
     collectionOffset: 0,
@@ -43,6 +44,7 @@
     if (!state.initData) throw new Error("Открой Mini App через кнопку в Telegram — сессия не найдена.");
     const response = await fetch(path, {
       ...options,
+      signal: AbortSignal.timeout(15000),
       headers: {
         "Authorization": `tma ${state.initData}`,
         ...(options.headers || {}),
@@ -81,7 +83,10 @@
     await Promise.all(placeholders.map(async (placeholder) => {
       const url = placeholder.dataset.photoUrl;
       try {
-        const response = await fetch(url, { headers: { "Authorization": `tma ${state.initData}` } });
+        const response = await fetch(url, {
+          headers: { "Authorization": `tma ${state.initData}` },
+          signal: AbortSignal.timeout(15000),
+        });
         if (!response.ok) throw new Error("image_unavailable");
         const blob = await response.blob();
         if (!blob.type.startsWith("image/")) throw new Error("invalid_image_type");
@@ -123,7 +128,9 @@
   }
 
   function showError(error) {
-    const message = error instanceof Error ? error.message : "Неизвестная ошибка.";
+    const message = error?.name === "TimeoutError" || error?.name === "AbortError"
+      ? "Сервер долго не отвечает. Нажми «Повторить»."
+      : error instanceof Error ? error.message : "Неизвестная ошибка.";
     $("#error-message").textContent = message;
     $("#error-panel").classList.remove("hidden");
     toast(message);
@@ -131,7 +138,7 @@
 
   async function loadMeta() {
     try {
-      const response = await fetch("/api/meta");
+      const response = await fetch("/api/meta", { signal: AbortSignal.timeout(8000) });
       if (response.ok) state.botUsername = (await response.json()).bot_username || "";
     } catch (_) { /* Bot button will show a helpful fallback. */ }
   }
@@ -213,16 +220,27 @@
     return forms[2];
   }
 
-  async function initialize() {
+  function setupTelegram() {
+    tg = window.Telegram?.WebApp;
     if (tg) {
-      tg.ready();
-      tg.expand();
+      state.initData = tg.initData || state.initData;
+      tg.ready?.();
+      tg.expand?.();
       try {
         const fullscreenRequest = tg.requestFullscreen?.();
         fullscreenRequest?.catch?.(() => {});
       } catch (_) { /* Older Telegram clients. */ }
       try { tg.setHeaderColor?.("#0a0d13"); tg.setBackgroundColor?.("#0a0d13"); } catch (_) { /* Optional SDK methods. */ }
     }
+  }
+
+  async function initialize() {
+    if (tg || window.Telegram?.WebApp) setupTelegram();
+    else $("#telegram-sdk").addEventListener("load", () => {
+      const hadInitData = Boolean(state.initData);
+      setupTelegram();
+      if (!hadInitData && state.initData) refreshCurrent().catch(showError);
+    }, { once: true });
     $$("[data-go]").forEach((button) => button.addEventListener("click", () => showScreen(button.dataset.go)));
     $("#add-photo-home").addEventListener("click", openBotChat);
     $("#add-photo-collection").addEventListener("click", openBotChat);
@@ -231,7 +249,7 @@
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refreshCurrent().catch(showError);
     });
-    await loadMeta();
+    void loadMeta();
     try {
       await loadHome();
     } catch (error) {
