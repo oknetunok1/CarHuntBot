@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
+from aiogram import Bot
+from aiogram.client.session.aiohttp import AiohttpSession
 from dotenv import load_dotenv
 
 
@@ -19,6 +21,7 @@ class Settings:
     db_path: str
     log_level: str
     app_mode: str = "production"
+    telegram_proxy_url: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -42,6 +45,7 @@ class Settings:
             db_path=os.getenv("DB_PATH", "./state/game.db").strip(),
             log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
             app_mode=mode,
+            telegram_proxy_url=os.getenv("TELEGRAM_PROXY_URL", "").strip(),
         )
 
     @property
@@ -61,3 +65,8 @@ def validate_bot_token(settings: Settings) -> None:
             "TELEGRAM_BOT_TOKEN is missing or malformed. Copy .env.example to .env "
             "and enter the NEW token from BotFather. Never commit .env."
         )
+
+
+def create_telegram_bot(settings: Settings) -> Bot:
+    session = AiohttpSession(proxy=settings.telegram_proxy_url or None)
+    return Bot(token=settings.telegram_bot_token, session=session)

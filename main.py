@@ -5,11 +5,11 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from aiogram import Bot, Dispatcher
+from aiogram import Dispatcher
 from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
 from bot.handlers import BotService
-from config import Settings, validate_bot_token
+from config import Settings, create_telegram_bot, validate_bot_token
 from integration import load_repository
 
 
@@ -33,7 +33,7 @@ async def main() -> None:
     )
 
     repository = _load_active_repository(settings)
-    bot = Bot(token=settings.telegram_bot_token)
+    bot = create_telegram_bot(settings)
     dispatcher = Dispatcher()
     service = BotService(repository, settings)
     dispatcher.include_router(service.router)

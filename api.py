@@ -8,9 +8,10 @@ import json
 import logging
 import time
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Awaitable, Callable
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, quote
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
@@ -153,10 +154,13 @@ def _leaderboard_payload(rows: list[Any]) -> list[dict[str, Any]]:
     ]
 
 
-async def _fetch_telegram_photo(file_id: str, bot_token: str) -> tuple[bytes, str]:
+async def _fetch_telegram_photo(
+    file_id: str, bot_token: str, *, proxy: str | None = None
+) -> tuple[bytes, str]:
     """Download a Telegram photo server-side; never return a token-bearing URL."""
     timeout = httpx.Timeout(12.0, connect=5.0)
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+    max_bytes = 20 * 1024 * 1024
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, proxy=proxy) as client:
         api_url = f"https://api.telegram.org/bot{bot_token}/getFile"
         response = await client.get(api_url, params={"file_id": file_id})
         response.raise_for_status()
@@ -164,18 +168,33 @@ async def _fetch_telegram_photo(file_id: str, bot_token: str) -> tuple[bytes, st
         if not payload.get("ok") or not isinstance(payload.get("result"), dict):
             raise ValueError("telegram_file_unavailable")
         file_path = payload["result"].get("file_path")
-        if not isinstance(file_path, str) or not file_path or file_path.startswith("/"):
+        if (
+            not isinstance(file_path, str)
+            or not file_path
+            or len(file_path) > 1024
+            or file_path.startswith(("/", "\\"))
+            or "\\" in file_path
+            or "://" in file_path
+            or any(part in {".", ".."} for part in file_path.split("/"))
+        ):
             raise ValueError("telegram_file_unavailable")
-        download_url = f"https://api.telegram.org/file/bot{bot_token}/{file_path}"
-        image_response = await client.get(download_url)
-        image_response.raise_for_status()
-        body = image_response.content
-        if not body or len(body) > 20 * 1024 * 1024:
-            raise ValueError("telegram_file_size_invalid")
-        media_type = image_response.headers.get("content-type", "image/jpeg").split(";", 1)[0]
-        if not media_type.startswith("image/"):
-            raise ValueError("telegram_file_not_image")
-        return body, media_type
+        safe_path = quote(file_path, safe="/")
+        download_url = f"https://api.telegram.org/file/bot{bot_token}/{safe_path}"
+        async with client.stream("GET", download_url) as image_response:
+            image_response.raise_for_status()
+            media_type = image_response.headers.get("content-type", "image/jpeg").split(";", 1)[0]
+            # Worker accepts decoded JPEGs only. A few file gateways may label
+            # JPEG bytes as application/octet-stream, so verify the signature too.
+            if media_type not in {"image/jpeg", "application/octet-stream"}:
+                raise ValueError("telegram_file_not_jpeg")
+            body = bytearray()
+            async for chunk in image_response.aiter_bytes():
+                body.extend(chunk)
+                if len(body) > max_bytes:
+                    raise ValueError("telegram_file_size_invalid")
+        if len(body) < 3 or bytes(body[:3]) != b"\xff\xd8\xff":
+            raise ValueError("telegram_file_not_jpeg")
+        return bytes(body), "image/jpeg"
 
 
 def create_app(
@@ -187,7 +206,9 @@ def create_app(
     app = FastAPI(title="Car Hunt API", docs_url=None, redoc_url=None)
     app.state.repository = repository
     app.state.settings = settings
-    app.state.photo_fetcher = photo_fetcher or _fetch_telegram_photo
+    app.state.photo_fetcher = photo_fetcher or partial(
+        _fetch_telegram_photo, proxy=settings.telegram_proxy_url or None
+    )
 
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
@@ -273,7 +294,7 @@ def create_app(
                 limit=5,
                 offset=0,
             )
-            all_rows = await repo_call(repo, "get_leaderboard", limit=MAX_COLLECTION_SCAN)
+            rank = await repo_call(repo, "get_user_rank", context.user_id)
             captures = await _load_all_captures(repo, context.user_id)
         except Exception as exc:
             logger.error("Mini App profile query failed: %s", type(exc).__name__)
@@ -282,10 +303,7 @@ def create_app(
                 detail="Game data is temporarily unavailable",
             ) from None
 
-        ranking = _leaderboard_payload(list(all_rows or []))
-        current_rank = next(
-            (row["place"] for row in ranking if row["user_id"] == context.user_id), None
-        )
+        current_rank = int(rank) if rank is not None else None
         expensive = max(
             captures,
             key=lambda item: int(get_field(item, "price_usd", 0) or 0),
@@ -343,19 +361,26 @@ def create_app(
     async def leaderboard(
         context: AuthContext = Depends(authenticated_user),
     ) -> dict[str, Any]:
+        repo = get_repo()
         try:
-            all_rows = await repo_call(
-                get_repo(), "get_leaderboard", limit=MAX_COLLECTION_SCAN
-            )
+            top_rows = await repo_call(repo, "get_leaderboard", limit=10)
+            profile_data = await repo_call(repo, "get_profile", context.user_id)
+            rank = await repo_call(repo, "get_user_rank", context.user_id)
         except Exception as exc:
             logger.error("Mini App leaderboard query failed: %s", type(exc).__name__)
             raise HTTPException(
                 status_code=503,
                 detail="Game data is temporarily unavailable",
             ) from None
-        ranking = _leaderboard_payload(list(all_rows or []))
-        me = next((row for row in ranking if row["user_id"] == context.user_id), None)
-        return {"items": ranking[:10], "me": me}
+        me = {
+            "place": int(rank) if rank is not None else None,
+            "user_id": context.user_id,
+            "display_name": get_field(get_field(profile_data, "user"), "display_name")
+            or context.identity.display_name,
+            "username": get_field(get_field(profile_data, "user"), "username"),
+            "total_points": int(get_field(profile_data, "total_points", 0) or 0),
+        }
+        return {"items": _leaderboard_payload(list(top_rows or [])), "me": me}
 
     @app.get("/api/captures/{capture_id}/photo")
     async def capture_photo(

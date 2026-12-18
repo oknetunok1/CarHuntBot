@@ -13,10 +13,10 @@
 - `get_collection(user_id, limit=1, offset=0) -> CollectionPage`.
 - `get_profile(user_id) -> Profile`.
 - `get_leaderboard(limit=10) -> list[LeaderboardRow]`.
+- `get_user_rank(user_id) -> int | None` — точное место игрока во всём рейтинге.
+- `get_capture(user_id, capture_id) -> CaptureView | None` — выдача находки владельцу.
 
 Поля объектов — ровно как в разделе 4 ТЗ. У `CaptureView` обязательно нужны `id`, `brand`, `model`, `generation`, `price_usd`, `rarity`, `points`, `photo_file_id`, `created_at`; также `car_id` для статистики разных моделей. Владелец коллекции всегда передаётся первым аргументом.
-
-Для быстрой защищённой выдачи фотографии можно дополнительно реализовать `get_capture(user_id, capture_id) -> CaptureView | None`. Это необязательное расширение: без него API безопасно ищет ID только в страницах коллекции данного пользователя.
 
 ## Участник №3 — `messaging/producer.py`
 
@@ -51,14 +51,14 @@ Worker импортирует `from bot.messages import format_outcome`. Для 
 Для локальной проверки API и брокера:
 
 ```sh
-docker compose up --build -d --wait
+docker compose up --build -d --wait api rabbitmq
 ```
 
 Для игры через Telegram добавь тестовый токен, имя бота и HTTPS-адрес
 Mini App в `.env`, затем запусти:
 
 ```sh
-docker compose --profile telegram up --build -d --wait
+docker compose up --build -d --wait
 ```
 
 `db-init` импортирует `CATALOG_CSV`. По умолчанию это синтетическая
@@ -70,6 +70,8 @@ Cloudflare Quick Tunnel можно использовать `cloudflared tunnel 
 в окружении, где доступен порт API. Если Quick Tunnel недоступен, временный
 вариант через localhost.run — `ssh -R 80:127.0.0.1:8000 nokey@localhost.run`.
 Укажи выданный URL в `MINI_APP_URL` и перезапусти bot после смены адреса.
+Если до Telegram API нужен прокси, задай `TELEGRAM_PROXY_URL`, доступный
+из контейнеров bot, worker и api.
 
 При работающем брокере передай его AMQP-адрес в `TEST_RABBITMQ_URL`
 и запусти `uv run --locked pytest`. Для мониторинга и проверенной копии БД:

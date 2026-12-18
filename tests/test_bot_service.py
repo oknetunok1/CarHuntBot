@@ -4,7 +4,13 @@ import asyncio
 from dataclasses import dataclass
 
 from bot.handlers import BotService
+from bot.keyboards import start_keyboard
 from config import Settings
+
+
+def test_start_keyboard_opens_authenticated_mini_app(settings) -> None:
+    keyboard = start_keyboard(settings)
+    assert keyboard.inline_keyboard[0][0].web_app.url == settings.mini_app_url
 
 
 @dataclass

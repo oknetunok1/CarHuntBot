@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-docker compose --profile telegram ps --all
+docker compose ps --all
 docker compose exec -T rabbitmq rabbitmq-diagnostics -q check_running
 docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages_ready messages_unacknowledged
 docker compose exec -T api python - <<'PY'
@@ -21,4 +21,4 @@ print(f"State volume free: {shutil.disk_usage('/app/state').free // (1024 ** 2)}
 PY
 
 docker compose ps -q | xargs -r docker stats --no-stream
-docker compose --profile telegram logs --tail 10 worker
+docker compose logs --tail 10 worker

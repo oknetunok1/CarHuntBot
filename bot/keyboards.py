@@ -1,30 +1,26 @@
-"""Inline and reply keyboards used by the bot."""
+"""Inline keyboards used by the bot."""
 
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
-    KeyboardButton,
-    ReplyKeyboardMarkup,
     WebAppInfo,
 )
 
 from config import Settings
 
 
-def start_keyboard(settings: Settings) -> ReplyKeyboardMarkup | None:
+def start_keyboard(settings: Settings) -> InlineKeyboardMarkup | None:
     if not settings.mini_app_enabled:
         return None
-    return ReplyKeyboardMarkup(
-        keyboard=[
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
             [
-                KeyboardButton(
+                InlineKeyboardButton(
                     text="Открыть Car Hunt",
                     web_app=WebAppInfo(url=settings.mini_app_url),
                 )
             ]
         ],
-        resize_keyboard=True,
-        is_persistent=True,
     )
 
 

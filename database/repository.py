@@ -347,6 +347,17 @@ class SqliteRepository:
             limit=limit,
         )
 
+    def get_capture(self, user_id: int, capture_id: int) -> CaptureView | None:
+        """Return one capture only when it belongs to the requested user."""
+        _check_int("user_id", user_id, minimum=1)
+        _check_int("capture_id", capture_id, minimum=1)
+        with read_connection(self._db) as conn:
+            row = conn.execute(
+                _CAPTURE_SELECT + " WHERE c.user_id = ? AND c.id = ?",
+                (user_id, capture_id),
+            ).fetchone()
+        return _capture_view(row) if row is not None else None
+
     def get_profile(self, user_id: int) -> Profile:
         _check_int("user_id", user_id, minimum=1)
         with read_connection(self._db) as conn:
@@ -379,6 +390,45 @@ class SqliteRepository:
                 (limit,),
             ).fetchall()
         return [LeaderboardRow(**dict(r)) for r in rows]
+
+    def get_user_rank(self, user_id: int) -> int | None:
+        """Return the exact 1-based rank without loading the whole leaderboard.
+
+        Tie-breaking matches the game contract: points descending, then internal
+        users.id ascending. This keeps a player's rank correct even after the
+        public leaderboard has many more than MAX_LEADERBOARD_LIMIT users.
+        """
+        _check_int("user_id", user_id, minimum=1)
+        with read_connection(self._db) as conn:
+            row = conn.execute(
+                """WITH totals AS (
+                       SELECT u.id AS user_id,
+                              COALESCE(SUM(c.points), 0) AS total_points
+                       FROM users AS u
+                       LEFT JOIN captures AS c ON c.user_id = u.id
+                       GROUP BY u.id
+                   )
+                   SELECT CASE
+                       WHEN NOT EXISTS (
+                           SELECT 1 FROM totals WHERE user_id = ?
+                       ) THEN NULL
+                       ELSE 1 + (
+                           SELECT COUNT(*)
+                           FROM totals AS other
+                           WHERE other.total_points > (
+                               SELECT total_points FROM totals WHERE user_id = ?
+                           )
+                           OR (
+                               other.total_points = (
+                                   SELECT total_points FROM totals WHERE user_id = ?
+                               )
+                               AND other.user_id < ?
+                           )
+                       )
+                   END AS rank""",
+                (user_id, user_id, user_id, user_id),
+            ).fetchone()
+        return int(row["rank"]) if row is not None and row["rank"] is not None else None
 
 
 # --- вспомогательные функции -------------------------------------------------

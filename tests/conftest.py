@@ -142,6 +142,18 @@ class FakeRepository:
         rows.sort(key=lambda row: (-row["total_points"], row["user_id"]))
         return rows[:limit]
 
+    def get_user_rank(self, user_id: int) -> int | None:
+        rows = []
+        for user in self.users.values():
+            captures = self.captures.get(user.id, [])
+            rows.append((user.id, sum(c.points for c in captures)))
+        rows.sort(key=lambda row: (-row[1], row[0]))
+        return next(
+            (place for place, (candidate_id, _points) in enumerate(rows, start=1)
+             if candidate_id == user_id),
+            None,
+        )
+
 
 @pytest.fixture
 

@@ -80,6 +80,12 @@ class DemoRepository:
         rows = self._captures.get(user_id, [])
         return DemoPage(rows[offset : offset + limit], len(rows), offset, limit)
 
+    def get_capture(self, user_id: int, capture_id: int) -> Any | None:
+        return next(
+            (item for item in self._captures.get(user_id, []) if getattr(item, "id", None) == capture_id),
+            None,
+        )
+
     def get_profile(self, user_id: int) -> DemoProfile:
         user = next(
             (item for item in self._users_by_telegram.values() if item.id == user_id),
@@ -107,3 +113,10 @@ class DemoRepository:
             )
         rows.sort(key=lambda row: (-row["total_points"], row["user_id"]))
         return rows[:limit]
+
+    def get_user_rank(self, user_id: int) -> int | None:
+        rows = self.get_leaderboard(limit=max(1, len(self._users_by_telegram)))
+        return next(
+            (place for place, row in enumerate(rows, start=1) if row["user_id"] == user_id),
+            None,
+        )

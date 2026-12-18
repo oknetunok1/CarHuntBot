@@ -1,13 +1,102 @@
 from __future__ import annotations
 
+import asyncio
+
+import pytest
 from fastapi.testclient import TestClient
 
-from api import create_app
+from api import _fetch_telegram_photo, create_app
 from conftest import make_init_data
 
 
 def auth_header(telegram_id: int) -> dict[str, str]:
     return {"Authorization": f"tma {make_init_data(telegram_id)}"}
+
+
+def test_telegram_photo_fetch_streams_jpeg_without_redirects(monkeypatch) -> None:
+    import api
+
+    requests = []
+
+    class ApiResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"ok": True, "result": {"file_path": "photos/file_1.jpg"}}
+
+    class StreamResponse:
+        headers = {"content-type": "application/octet-stream"}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def raise_for_status(self):
+            return None
+
+        async def aiter_bytes(self):
+            yield b"\xff\xd8\xffjpeg-part-1"
+            yield b"jpeg-part-2"
+
+    class Client:
+        def __init__(self, **kwargs):
+            assert kwargs["follow_redirects"] is False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, url, params):
+            requests.append((url, params))
+            return ApiResponse()
+
+        def stream(self, method, url):
+            requests.append((method, url))
+            return StreamResponse()
+
+    monkeypatch.setattr(api.httpx, "AsyncClient", Client)
+    body, media_type = asyncio.run(_fetch_telegram_photo("file-id", "123:secret"))
+    assert body == b"\xff\xd8\xffjpeg-part-1jpeg-part-2"
+    assert media_type == "image/jpeg"
+    assert requests[0][1] == {"file_id": "file-id"}
+    assert requests[1][0] == "GET"
+    assert "/photos/file_1.jpg" in requests[1][1]
+
+
+def test_telegram_photo_fetch_rejects_unsafe_file_path(monkeypatch) -> None:
+    import api
+
+    class ApiResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"ok": True, "result": {"file_path": "../secrets.txt"}}
+
+    class Client:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, _url, params):
+            return ApiResponse()
+
+        def stream(self, *_args):
+            raise AssertionError("unsafe file path must not be downloaded")
+
+    monkeypatch.setattr(api.httpx, "AsyncClient", Client)
+    with pytest.raises(ValueError, match="telegram_file_unavailable"):
+        asyncio.run(_fetch_telegram_photo("file-id", "123:secret"))
 
 
 def test_health_is_public_and_minimal(fake_repository, settings) -> None:
@@ -31,6 +120,7 @@ def test_profile_returns_live_user_stats_and_extremes(fake_repository, settings)
     assert payload["total_points"] == 450
     assert payload["capture_count"] == 2
     assert payload["distinct_models"] == 2
+    assert payload["rank"] == 1
     assert payload["most_expensive"]["brand"] == "Bugatti"
     assert payload["rarest_capture"]["rarity"] == "legendary"
     assert payload["recent_captures"][0]["photo_url"] == "/api/captures/11/photo"
@@ -140,6 +230,37 @@ def test_leaderboard_includes_current_player_outside_top_ten(fake_repository, se
     assert all(row["user_id"] != 2 for row in payload["items"])
     assert payload["me"]["user_id"] == 2
     assert payload["me"]["place"] == 12
+
+
+def test_leaderboard_rank_is_exact_even_when_player_is_beyond_100(fake_repository, settings) -> None:
+    from conftest import User, Capture
+
+    for user_id in range(3, 115):
+        fake_repository.users[user_id] = User(
+            user_id, 10_000 + user_id, f"player{user_id}", f"Player {user_id}"
+        )
+        fake_repository.captures[user_id] = [
+            Capture(
+                1_000 + user_id,
+                user_id,
+                "Test",
+                f"Model {user_id}",
+                None,
+                500_000,
+                "epic",
+                500,
+                f"file-{user_id}",
+                "2026-12-18T10:00:00.000Z",
+            )
+        ]
+
+    client = TestClient(create_app(fake_repository, settings))
+    response = client.get("/api/leaderboard", headers=auth_header(202))
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["items"]) == 10
+    assert payload["me"]["user_id"] == 2
+    assert payload["me"]["place"] == 114
 
 
 def test_client_cannot_choose_another_user_by_query_parameter(fake_repository, settings) -> None:

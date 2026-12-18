@@ -69,6 +69,36 @@ def capture(repo, user, car_id, price, unique, photo_hash):
 # --- соединение и схема ------------------------------------------------------
 
 
+
+
+def test_get_capture_is_scoped_to_owner(repo, user, porsche):
+    outcome, _ = capture(repo, user, porsche, 230_000, "OWNER", H1)
+    capture_id = outcome.capture.id
+    assert repo.get_capture(user.id, capture_id).id == capture_id
+    other = repo.register_user(9002, "other", "Other")
+    assert repo.get_capture(other.id, capture_id) is None
+    assert repo.get_capture(user.id, 999999) is None
+
+
+def test_get_user_rank_uses_points_then_internal_id_and_works_past_top_100(repo):
+    users = [repo.register_user(5000 + index, None, f"Player {index}") for index in range(125)]
+    # All accounts have zero points; internal ID is the deterministic tie-breaker.
+    assert repo.get_user_rank(users[0].id) == 1
+    assert repo.get_user_rank(users[-1].id) == 125
+    assert repo.get_user_rank(999999) is None
+
+
+def test_get_user_rank_updates_after_capture(repo, porsche):
+    alice = repo.register_user(7001, "alice", "Alice")
+    bob = repo.register_user(7002, "bob", "Bob")
+    capture(repo, bob, porsche, 230_000, "BOB-1", H1)
+    assert repo.get_user_rank(bob.id) == 1
+    assert repo.get_user_rank(alice.id) == 2
+    capture(repo, alice, porsche, 230_000, "ALICE-1", H2)
+    assert repo.get_user_rank(alice.id) == 1
+    assert repo.get_user_rank(bob.id) == 2
+
+
 def test_connection_pragmas(repo):
     conn = connect(repo._db)
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1

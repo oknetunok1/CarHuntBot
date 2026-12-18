@@ -21,7 +21,7 @@ from aiohttp import ClientError, ClientResponseError
 from PIL import Image
 
 from bot.messages import format_outcome
-from config import Settings, validate_bot_token
+from config import Settings, create_telegram_bot, validate_bot_token
 from database.repository import SqliteRepository
 from game.service import catalog_lookup_key, decide
 from messaging.consumer import RejectTask, consume_tasks
@@ -217,7 +217,7 @@ async def main() -> None:
     if not 0 <= min_interval < float("inf"):
         raise ValueError("LLM_MIN_INTERVAL_SECONDS must be finite and non-negative")
     try:
-        async with Bot(settings.telegram_bot_token).context() as bot:
+        async with create_telegram_bot(settings).context() as bot:
             worker = Worker(SqliteRepository(settings.db_path), client, bot, min_interval)
             while True:
                 try:

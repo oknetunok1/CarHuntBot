@@ -10,7 +10,6 @@
     collectionTotal: 0,
     collectionItems: [],
     profile: null,
-    profileScreenLoaded: false,
     loading: false,
   };
 
@@ -105,9 +104,12 @@
     $$(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.go === name));
     $("#error-panel").classList.add("hidden");
     window.scrollTo({ top: 0, behavior: "smooth" });
-    if (name === "collection" && state.collectionItems.length === 0) loadCollection(true).catch(showError);
+    // Refresh on every tab visit so a result delivered by the worker is visible
+    // immediately when the player returns from the bot chat.
+    if (name === "home") loadHome().catch(showError);
+    if (name === "collection") loadCollection(true).catch(showError);
     if (name === "leaderboard") loadLeaderboard().catch(showError);
-    if (name === "profile" && !state.profileScreenLoaded) loadProfile().catch(showError);
+    if (name === "profile") loadProfile().catch(showError);
   }
 
   function openBotChat() {
@@ -185,7 +187,6 @@
   async function loadProfile() {
     const data = await api("/api/profile");
     state.profile = data;
-    state.profileScreenLoaded = true;
     $("#profile-name").textContent = data.user?.display_name || "Игрок Car Hunt";
     $("#profile-username").textContent = data.user?.username ? `@${data.user.username}` : "Участник Car Hunt";
     $("#profile-rank").textContent = data.rank ? `#${data.rank}` : "—";
@@ -216,7 +217,10 @@
     if (tg) {
       tg.ready();
       tg.expand();
-      try { tg.requestFullscreen?.(); } catch (_) { /* Older Telegram clients. */ }
+      try {
+        const fullscreenRequest = tg.requestFullscreen?.();
+        fullscreenRequest?.catch?.(() => {});
+      } catch (_) { /* Older Telegram clients. */ }
       try { tg.setHeaderColor?.("#0a0d13"); tg.setBackgroundColor?.("#0a0d13"); } catch (_) { /* Optional SDK methods. */ }
     }
     $$("[data-go]").forEach((button) => button.addEventListener("click", () => showScreen(button.dataset.go)));
@@ -224,6 +228,9 @@
     $("#add-photo-collection").addEventListener("click", openBotChat);
     $("#collection-more").addEventListener("click", () => loadCollection(false).catch(showError));
     $("#retry-button").addEventListener("click", () => refreshCurrent().catch(showError));
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshCurrent().catch(showError);
+    });
     await loadMeta();
     try {
       await loadHome();
